@@ -101,3 +101,6 @@ La plantilla reciente falló por dependencias no publicadas en el registro dispo
 2. Acordar firmas de co-responsables, revisión de solicitudes de privacidad y retención antes de incorporar datos reales.
 3. Evaluar membresías en varias empresas, historial de cambios y distribución de escritorio.
 4. Evaluar IA opcional después del piloto.
+
+## Desarrollo 1.1
+La rama `codex/servicios-v1.1` utiliza un entorno aislado de forma predeterminada. Consulta [la guía de la versión 1.1](docs/version-1.1.md) para el nuevo flujo, agenda, bitácora, avisos, migración de expedientes y pruebas. No se debe desplegar sobre el piloto publicado de la 1.0.

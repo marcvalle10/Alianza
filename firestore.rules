@@ -117,10 +117,10 @@ service cloud.firestore {
         && d.get('signer3_email', '').matches(limit);
     }
     function workValid(d) {
-      return d.status in ['Pendiente', 'En proceso', 'Concluido', 'Requiere seguimiento']
+      return d.status in ['Pendiente', 'Asignado', 'Programado', 'En proceso', 'En espera de material', 'En espera de autorización', 'Requiere seguimiento', 'Pendiente de conformidad', 'Concluido', 'Cancelado']
         && text(d.diagnosis) && text(d.workDetail) && text(d.result) && text(d.testReason)
         && d.finalTests in ['', 'Correctas', 'Con observaciones', 'No realizadas (indicar motivo)']
-        && (d.status != 'Concluido' || (required(d.result) && d.finalTests != ''
+        && (!(d.status in ['Pendiente de conformidad','Concluido']) || (required(d.result) && d.finalTests != ''
             && (d.finalTests != 'No realizadas (indicar motivo)' || required(d.testReason))));
     }
     function validAssignee(tenant, uid) {
@@ -160,41 +160,122 @@ service cloud.firestore {
         allow delete: if false;
       }
     }
+    function clientOwner(d) { return d.get('clientUid', d.createdBy); }
+    function reader(tenant, d) {
+      let role = mine(tenant);
+      return verified() && (role == 'admin'
+        || (role == 'client' && (d.get('clientUid', null) == request.auth.uid
+          || (!d.keys().hasAny(['clientUid']) && d.createdBy == request.auth.uid)))
+        || (role == 'technician' && d.assignedTo == request.auth.uid));
+    }
+    function validClient(tenant, uid) {
+      return uid is string && uid.size() > 0 && uid.size() <= 128 && roleFor(tenant, uid) == 'client';
+    }
+    function transition(old, next, isAdmin) {
+      return old == next
+        || (isAdmin && next == 'Cancelado' && !(old in ['Concluido', 'Cancelado']))
+        || (old == 'Pendiente' && next == 'Asignado' && isAdmin)
+        || (old == 'Asignado' && (next == 'En proceso' || (isAdmin && next in ['Programado','Pendiente'])))
+        || (old == 'Programado' && (next == 'En proceso' || (isAdmin && next == 'Asignado')))
+        || (old == 'En proceso' && next in ['En espera de material','En espera de autorización','Requiere seguimiento','Pendiente de conformidad'])
+        || (old in ['En espera de material','En espera de autorización'] && next in ['En proceso','Requiere seguimiento'])
+        || (old == 'Requiere seguimiento' && (next in ['En proceso','Pendiente de conformidad'] || (isAdmin && next == 'Programado')))
+        || (old == 'Pendiente de conformidad' && isAdmin && next in ['Concluido','En proceso']);
+    }
+    function eventType(old, next) {
+      return old.assignedTo != next.assignedTo ? 'assignment' :
+        old.clientUid != next.clientUid ? 'client' :
+        old.get('visitAt', null) != next.visitAt ? 'schedule' :
+        old.status != next.status ? 'status' : 'edit';
+    }
     match /tenants/{tenant}/tickets/{ticketId} {
-      allow read: if verified() && (mine(tenant) == 'admin'
-        || (mine(tenant) == 'client' && resource.data.createdBy == request.auth.uid)
-        || (mine(tenant) == 'technician' && resource.data.assignedTo == request.auth.uid));
+      function path() { return /databases/$(database)/documents/tenants/$(tenant)/tickets/$(ticketId); }
+      function activityPath(id) { return /databases/$(database)/documents/tenants/$(tenant)/tickets/$(ticketId)/activity/$(id); }
+      function conformityPath(party) { return /databases/$(database)/documents/tenants/$(tenant)/tickets/$(ticketId)/conformities/$(party); }
+      function signed() { return existsAfter(conformityPath('provider')) || existsAfter(conformityPath('client')); }
+      function bothSigned() { return existsAfter(conformityPath('provider')) && existsAfter(conformityPath('client')); }
+      function auditValid(next, type, role) {
+        let event = activityPath(next.lastActivityId);
+        let data = getAfter(event).data;
+        return next.lastActivityId is string && next.lastActivityId.matches('[a-zA-Z0-9_-]{1,100}')
+          && next.lastActivityType == type && next.updatedBy == request.auth.uid && !exists(event)
+          && data == {'type': type, 'actorUid': request.auth.uid, 'actorRole': role, 'at': request.time,
+            'status': next.status, 'assignedTo': next.assignedTo, 'clientUid': next.clientUid,
+            'visitAt': next.visitAt, 'cancellationReason': next.cancellationReason};
+      }
+      function workFields() { return ['status','diagnosis','workDetail','result','finalTests','testReason','details','updatedAt','completedAt']; }
+      function v2Change(old, next) {
+        let changed = next.diff(old).affectedKeys();
+        let role = mine(tenant);
+        let isAdmin = role == 'admin';
+        let editable = ['status','diagnosis','workDetail','result','finalTests','testReason','details','updatedAt','completedAt','lastActivityId','lastActivityType','updatedBy'];
+        return old.workflowVersion == 2 && next.workflowVersion == 2
+          && next.updatedAt == request.time && !(old.status in ['Concluido','Cancelado'])
+          && transition(old.status, next.status, isAdmin)
+          && auditValid(next, eventType(old, next), role)
+          && workValid(next) && closureValid(old, next)
+          && (next.visitAt == null || next.visitAt is timestamp)
+          && (next.status != 'Programado' || next.visitAt != null)
+          && (next.status == 'Pendiente' ? next.assignedTo == null : next.status == 'Cancelado' || next.assignedTo != null)
+          && (next.assignedTo == old.assignedTo || (isAdmin && validAssignee(tenant, next.assignedTo)))
+          && (next.clientUid == old.clientUid || (isAdmin && old.clientUid == null && validClient(tenant, next.clientUid)))
+          && (next.status != 'Pendiente de conformidad' || next.clientUid != null)
+          && text(next.cancellationReason) && (next.status == 'Cancelado' ? required(next.cancellationReason) : next.cancellationReason == '')
+          && (old.get('details', {}) == next.get('details', {}) || detailsValid(next.details))
+          && (next.status == 'Concluido'
+            ? (isAdmin && old.status == 'Pendiente de conformidad' && bothSigned()
+              && changed.hasOnly(['status','completedAt','updatedAt','lastActivityId','lastActivityType','updatedBy']))
+            : (!signed() && (old.status != 'Pendiente de conformidad' || next.status != old.status)
+              && (isAdmin || (role == 'technician' && old.assignedTo == request.auth.uid))
+              && changed.hasOnly(isAdmin ? editable.concat(['assignedTo','clientUid','visitAt','cancellationReason']) : editable)));
+      }
+      allow get, list: if reader(tenant, resource.data);
       allow create: if verified() && mine(tenant) in ['client', 'admin']
-        && request.resource.data.keys().hasOnly(['tenantId','createdBy','assignedTo','status','request','diagnosis','workDetail','result','finalTests','testReason','createdAt','updatedAt'])
+        && request.resource.data.keys().hasOnly(['tenantId','createdBy','clientUid','workflowVersion','assignedTo','status','request','diagnosis','workDetail','result','finalTests','testReason','createdAt','updatedAt','visitAt','cancellationReason','lastActivityId','lastActivityType','updatedBy'])
         && request.resource.data.tenantId == tenant
-        && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.assignedTo == null
+        && request.resource.data.createdBy == request.auth.uid && request.resource.data.workflowVersion == 2
+        && (mine(tenant) == 'client' ? request.resource.data.clientUid == request.auth.uid : validClient(tenant, request.resource.data.clientUid))
+        && request.resource.data.assignedTo == null && request.resource.data.visitAt == null && request.resource.data.cancellationReason == ''
         && request.resource.data.status == 'Pendiente'
         && validRequest(request.resource.data.request)
         && request.resource.data.diagnosis == '' && request.resource.data.workDetail == ''
         && request.resource.data.result == '' && request.resource.data.finalTests == '' && request.resource.data.testReason == ''
-        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
-      allow update: if belongs(tenant) && request.resource.data.updatedAt == request.time
-        && ((admin(tenant)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedTo','status','diagnosis','workDetail','result','finalTests','testReason','details','updatedAt','completedAt'])
-          && (request.resource.data.assignedTo == resource.data.assignedTo
-            || validAssignee(tenant, request.resource.data.assignedTo)))
-        || (technician(tenant) && resource.data.assignedTo == request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','diagnosis','workDetail','result','finalTests','testReason','details','updatedAt','completedAt'])))
-        && workValid(request.resource.data) && closureValid(resource.data, request.resource.data)
-        && !existsAfter(/databases/$(database)/documents/tenants/$(tenant)/tickets/$(ticketId)/conformities/provider)
-        && !existsAfter(/databases/$(database)/documents/tenants/$(tenant)/tickets/$(ticketId)/conformities/client)
-        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['details']) || detailsValid(request.resource.data.details));
+        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time
+        && auditValid(request.resource.data, 'created', mine(tenant));
+      allow update: if verified() && (resource.data.get('workflowVersion', 1) == 2
+        ? v2Change(resource.data, request.resource.data)
+        : (belongs(tenant) && request.resource.data.updatedAt == request.time
+          && ((admin(tenant)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(workFields().concat(['assignedTo']))
+            && (request.resource.data.assignedTo == resource.data.assignedTo || validAssignee(tenant, request.resource.data.assignedTo)))
+          || (technician(tenant) && resource.data.assignedTo == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(workFields())))
+          && request.resource.data.status in ['Pendiente','En proceso','Concluido','Requiere seguimiento']
+          && workValid(request.resource.data) && closureValid(resource.data, request.resource.data)
+          && !signed()
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['details']) || detailsValid(request.resource.data.details))));
       allow delete: if false;
+      match /activity/{eventId} {
+        allow read: if reader(tenant, get(path()).data);
+        // The parent write validates the complete event and actor atomically.
+        function linked() {
+          let parent = getAfter(path()).data;
+          return parent.workflowVersion == 2 && parent.lastActivityId == eventId
+            && parent.updatedAt == request.time
+            && (!exists(path()) || get(path()).data.get('lastActivityId','') != eventId);
+        }
+        allow create: if verified() && linked();
+        allow update, delete: if false;
+      }
       match /conformities/{party} {
-        function parentTicket() { return get(/databases/$(database)/documents/tenants/$(tenant)/tickets/$(ticketId)).data; }
-        allow read: if belongs(tenant) && (admin(tenant)
-          || (technician(tenant) && parentTicket().assignedTo == request.auth.uid)
-          || (mine(tenant) == 'client' && parentTicket().createdBy == request.auth.uid));
-        allow create: if belongs(tenant) && parentTicket().status == 'Concluido'
-          && parentTicket().get('completedAt', null) != null
+        function parentTicket() { return get(path()).data; }
+        allow read: if reader(tenant, parentTicket());
+        allow create: if belongs(tenant)
+          && (parentTicket().status == 'Pendiente de conformidad'
+            || (parentTicket().status == 'Concluido' && parentTicket().get('completedAt', null) != null))
+          && getAfter(path()).data == parentTicket()
           && ((party == 'provider' && technician(tenant) && parentTicket().assignedTo == request.auth.uid)
-            || (party == 'client' && mine(tenant) == 'client' && parentTicket().createdBy == request.auth.uid))
+            || (party == 'client' && mine(tenant) == 'client' && clientOwner(parentTicket()) == request.auth.uid))
           && request.resource.data.keys().hasOnly(['uid','name','acceptedAt','termsVersion'])
           && request.resource.data.uid == request.auth.uid
           && required(request.resource.data.name) && request.resource.data.name.size() <= 120

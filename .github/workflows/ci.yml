@@ -35,6 +35,9 @@ jobs:
         working-directory: app
       - run: npm run build:web
         working-directory: app
+      - name: Export Android bundle
+        run: npx expo export --platform android --output-dir ../tmp/ci-android
+        working-directory: app
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

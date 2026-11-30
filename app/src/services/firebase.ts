@@ -3,14 +3,21 @@ import { connectAuthEmulator, initializeAuth, inMemoryPersistence, type Auth } f
 import { connectFirestoreEmulator, initializeFirestore, memoryLocalCache, type Firestore } from 'firebase/firestore';
 import { connectStorageEmulator, getStorage, type FirebaseStorage } from 'firebase/storage';
 
-const emulator = process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATORS === 'true';
+// v1.1 is isolated by default. An explicit staging configuration must use a new Firebase project.
+export const environment = process.env.EXPO_PUBLIC_ALIANZA_ENV || 'emulator';
+const emulator = environment === 'emulator' || process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATORS === 'true';
 const config = {
   apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
   authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
   projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
   appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
 };
-export const firebaseConfigured = emulator || Object.values(config).every(Boolean);
+const validStaging = environment === 'staging' && Object.values(config).every(Boolean)
+  && config.projectId !== 'alianza-a1bc3' && config.projectId !== 'demo-alianza'
+  && config.projectId === process.env.EXPO_PUBLIC_EXPECTED_FIREBASE_PROJECT_ID
+  && config.authDomain === `${config.projectId}.firebaseapp.com`
+  && (!process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET || [`${config.projectId}.firebasestorage.app`, `${config.projectId}.appspot.com`].includes(process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET));
+export const firebaseConfigured = emulator || validStaging;
 export const usingEmulators = emulator;
 let services: { auth: Auth; db: Firestore; storage: FirebaseStorage | null } | undefined;
 
@@ -50,5 +57,5 @@ export function friendlyError(error: unknown): string {
     'failed-precondition': 'Falta configuración de la base de datos. Contacta al administrador.',
     'auth/operation-not-allowed': 'El acceso por correo todavía no está habilitado en Firebase.',
   };
-  return messages[code || ''] || 'No se pudo completar la operación. Intenta nuevamente.';
+  return messages[code || ''] || (!code && error instanceof Error ? error.message : 'No se pudo completar la operación. Intenta nuevamente.');
 }

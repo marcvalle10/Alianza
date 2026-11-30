@@ -21,3 +21,15 @@
 .pdf-preview{display:grid;justify-items:start;gap:12px;margin-top:12px}.pdf-preview iframe{width:100%;height:630px;border:1px solid var(--line);border-radius:9px}
 @media(max-width:700px){.attachment-grid{grid-template-columns:1fr}.pdf-preview iframe{height:440px}}
 .access-settings { align-items: start; margin-bottom: 18px; } .access-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); } .access-row:last-child { border-bottom: 0; } .access-row p { margin: 5px 0 0; } .access-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* v1.1: operational metrics and advanced stages */
+.operation-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 20px; }
+.operation-metrics .metric { border-left: 3px solid #2587ad; }
+.status.asignado,.status.programado { background:#ddf0ff; color:#185079; }
+.status.en-espera-de-material,.status.en-espera-de-autorización,.status.pendiente-de-conformidad { background:#fff2d2;color:#805200; }
+.status.cancelado { background:#f1e5e5;color:#8b3838; }
+@media(max-width:700px) {
+  .operation-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .bottom-nav { overflow-x:auto; justify-content:flex-start; gap:4px; }
+  .bottom-nav button { flex: 1 0 68px; min-width:68px; }
+}

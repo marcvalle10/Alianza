@@ -7,7 +7,7 @@ import { useSession } from '../services/session';
 import { friendlyError } from '../services/firebase';
 import { createServicePdf } from '../domain/service-pdf';
 import { shareFile } from '../services/file-output';
-import type { Ticket } from '../domain/tickets';
+import { type Ticket, clientOwner, canSign, filesLocked } from '../domain/tickets';
 import { conformity } from '../ticket-schema';
 
 const message = (e: unknown) => e instanceof Error && !('code' in e) ? e.message : friendlyError(e);
@@ -33,12 +33,12 @@ export function NativeFiles({ ticket, edit }: { ticket: Ticket; edit: boolean })
       if (!file) setNotice(`Sin archivo en ${label.toLowerCase()}.`);
       else await shareFile(file.bytes, attachmentFilename(slot, file), file.type);
     })} />
-    {edit && ticket.status !== 'Concluido' && <Button title="Seleccionar" secondary disabled={busy} onPress={() => void run(async () => {
+    {edit && !filesLocked(ticket) && <Button title="Seleccionar" secondary disabled={busy} onPress={() => void run(async () => {
       const file = await selectAttachment(slot);
       if (file) setSelection({ slot, file });
     })} />}</View>
   </View>)}
-  {selection && edit && ticket.status !== 'Concluido' && <><Text style={ui.notice}>Confirma que el archivo es pertinente y puede compartirse con las personas autorizadas de este expediente.</Text><Button title="Confirmar subida" disabled={busy} onPress={() => void run(async () => {
+  {selection && edit && !filesLocked(ticket) && <><Text style={ui.notice}>Confirma que el archivo es pertinente y puede compartirse con las personas autorizadas de este expediente.</Text><Button title="Confirmar subida" disabled={busy} onPress={() => void run(async () => {
     await storeAttachment(ticket.tenantId, ticket.id, selection.slot, selection.file);
     setSelection(null); setNotice('Archivo guardado en Firebase.');
   })} /><Button title="Quitar selección" secondary disabled={busy} onPress={() => setSelection(null)} /></>}
@@ -51,7 +51,7 @@ export function NativeConformities({ ticket, entries }: { ticket: Ticket; entrie
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const party: Party | null = membership?.role === 'client' && user?.uid === ticket.createdBy ? 'client' : membership?.role === 'technician' && user?.uid === ticket.assignedTo ? 'provider' : null;
+  const party: Party | null = membership?.role === 'client' && user?.uid === clientOwner(ticket) ? 'client' : membership?.role === 'technician' && user?.uid === ticket.assignedTo ? 'provider' : null;
   async function confirm() {
     if (!checked || !name.trim() || name.length > 120 || !user || !party || !ticket.updatedAt || busy) return;
     setBusy(true); setError('');
@@ -60,7 +60,7 @@ export function NativeConformities({ ticket, entries }: { ticket: Ticket; entrie
     finally { setBusy(false); }
   }
   return <View style={{ gap: 10 }}><Text style={ui.subtitle}>{conformity}</Text><Text>Prestador: {entries.provider?.name ?? 'Pendiente'}</Text><Text>Responsable: {entries.client?.name ?? 'Pendiente'}</Text>
-    {ticket.status === 'Concluido' && party && !entries[party] && <><Input label="Tu nombre para la conformidad" value={name} onChange={setName} disabled={busy} /><View style={ui.row}><Switch accessibilityLabel="Confirmo la recepción en los términos mostrados" value={checked} onValueChange={setChecked} disabled={busy} /><Text>Confirmo la recepción.</Text></View><Button title="Registrar conformidad" disabled={!checked || !name.trim() || name.length > 120 || busy} onPress={() => Alert.alert('Confirmar conformidad', 'La primera conformidad bloquea nuevas ediciones.', [{ text: 'Cancelar' }, { text: 'Confirmar', onPress: () => void confirm() }])} /></>}
+    {canSign(ticket) && party && !entries[party] && <><Input label="Tu nombre para la conformidad" value={name} onChange={setName} disabled={busy} /><View style={ui.row}><Switch accessibilityLabel="Confirmo la recepción en los términos mostrados" value={checked} onValueChange={setChecked} disabled={busy} /><Text>Confirmo la recepción.</Text></View><Button title="Registrar conformidad" disabled={!checked || !name.trim() || name.length > 120 || busy} onPress={() => Alert.alert('Confirmar conformidad', 'La primera conformidad bloquea nuevas ediciones.', [{ text: 'Cancelar' }, { text: 'Confirmar', onPress: () => void confirm() }])} /></>}
     {error ? <Text style={ui.error}>{error}</Text> : null}</View>;
 }
 

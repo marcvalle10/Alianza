@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Ticket } from '../domain/tickets';
+import { type Ticket, clientOwner, canSign, filesLocked } from '../domain/tickets';
 import { attachmentFilename, readAttachment, readAttachments, selectAttachment, slots, storageConfigured, storeAttachment, type Attachment, type Slot } from '../services/attachments';
 import { friendlyError } from '../services/firebase';
 import { acceptConformity, watchConformities, type Conformities, type Party } from '../services/tickets';
@@ -58,7 +58,7 @@ function FileSlot({ ticket, slot, label, editable }: { ticket: Ticket; slot: Slo
 
 export function RecordFiles({ ticket, editable }: { ticket: Ticket; editable: boolean }) {
   if (!storageConfigured()) return <p className="hint">La carga de archivos estará disponible al conectar el bucket de Firebase.</p>;
-  return <div className="attachment-grid" aria-label="Archivos de servicio">{slots.map(([slot, label]) => <FileSlot key={slot} ticket={ticket} slot={slot} label={label} editable={editable && ticket.status !== 'Concluido'} />)}</div>;
+  return <div className="attachment-grid" aria-label="Archivos de servicio">{slots.map(([slot, label]) => <FileSlot key={slot} ticket={ticket} slot={slot} label={label} editable={editable && !filesLocked(ticket)} />)}</div>;
 }
 
 export function useConformities(ticket: Ticket | null, enabled: boolean) {
@@ -79,7 +79,7 @@ export function ConformityAction({ ticket, entries, readError }: { ticket: Ticke
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
-  const party: Party | null = user?.uid === ticket.createdBy && membership?.role === 'client' ? 'client' : user?.uid === ticket.assignedTo && membership?.role === 'technician' ? 'provider' : null;
+  const party: Party | null = user?.uid === clientOwner(ticket) && membership?.role === 'client' ? 'client' : user?.uid === ticket.assignedTo && membership?.role === 'technician' ? 'provider' : null;
   const summary = (key: Party) => {
     const entry = entries[key];
     return entry ? `${entry.name} · ${entry.acceptedAt?.toDate().toLocaleString('es-MX') || 'Confirmando fecha'}` : 'Pendiente';
@@ -93,7 +93,7 @@ export function ConformityAction({ ticket, entries, readError }: { ticket: Ticke
   }
   return <div className="notice blue"><b>Conformidad por cuenta verificada</b>
     <p>Prestador: {summary('provider')} · Responsable: {summary('client')}</p>
-    {ticket.status !== 'Concluido' ? <p>El registro de conformidad se habilita al concluir el servicio.</p> : party && !entries[party] && !saved && !readError ? <><p>Revisa todo el expediente. La primera conformidad registrada bloquea nuevas ediciones.</p><label className="field"><span>Tu nombre para la conformidad</span><input value={name} maxLength={120} onChange={e => setName(e.target.value)} /></label><label className="consent"><input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} /> Confirmo la recepción en los términos mostrados.</label><button className="primary" disabled={!checked || !name.trim() || busy} onClick={() => void submit()}>Registrar conformidad</button></> : null}
+    {!canSign(ticket) ? <p>El registro de conformidad se habilita al enviar el servicio a conformidad.</p> : party && !entries[party] && !saved && !readError ? <><p>Revisa todo el expediente. La primera conformidad registrada bloquea nuevas ediciones.</p><label className="field"><span>Tu nombre para la conformidad</span><input value={name} maxLength={120} onChange={e => setName(e.target.value)} /></label><label className="consent"><input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} /> Confirmo la recepción en los términos mostrados.</label><button className="primary" disabled={!checked || !name.trim() || busy} onClick={() => void submit()}>Registrar conformidad</button></> : null}
     {saved && <p role="status">Conformidad registrada en Firebase.</p>}
     {(error || readError) && <p role="alert" className="error-banner">{error || readError}</p>}
     <p>Los co-responsables conservan sus bloques en el formato. Su autenticación individual se validará en el piloto.</p>

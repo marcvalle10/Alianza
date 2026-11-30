@@ -59,3 +59,15 @@ test('ticket attachments follow role, tenant, slot, MIME and closure rules', asy
   await assertFails(uploadBytes(slot(admin), picture, { contentType: 'image/jpeg' }));
   await assertSucceeds(getBytes(slot(client)));
 });
+test('designated client can read v2 evidence; files lock during conformity', async () => {
+  const tech = asUser('tech'), other = asUser('other'), creator = asUser('client');
+  await env.withSecurityRulesDisabled(async ctx => updateDoc(doc(ctx.firestore(), 'tenants/acme/tickets/one'), {
+    createdBy:'client', clientUid:'other', workflowVersion:2, status:'En proceso'
+  }));
+  await assertSucceeds(uploadBytes(slot(tech),picture,{contentType:'image/jpeg'}));
+  await assertSucceeds(getBytes(slot(other)));
+  await assertFails(getBytes(slot(creator)));
+  await env.withSecurityRulesDisabled(async ctx => updateDoc(doc(ctx.firestore(), 'tenants/acme/tickets/one'), {status:'Pendiente de conformidad'}));
+  await assertSucceeds(getBytes(slot(other)));
+  await assertFails(uploadBytes(slot(tech),picture,{contentType:'image/jpeg'}));
+});

@@ -14,12 +14,12 @@ service firebase.storage {
       let t = ticket(tenant, id);
       return active(tenant, p) && t != null && t.data.tenantId == tenant && (p.data.role == 'admin'
         || (p.data.role == 'technician' && t.data.assignedTo == request.auth.uid)
-        || (p.data.role == 'client' && t.data.createdBy == request.auth.uid));
+        || (p.data.role == 'client' && t.data.get('clientUid', t.data.createdBy) == request.auth.uid));
     }
     function editor(tenant, id) {
       let p = membership(tenant);
       let t = ticket(tenant, id);
-      return active(tenant, p) && t != null && t.data.tenantId == tenant && t.data.status != 'Concluido'
+      return active(tenant, p) && t != null && t.data.tenantId == tenant && !(t.data.status in ['Concluido','Pendiente de conformidad','Cancelado'])
         && (p.data.role == 'admin' || (p.data.role == 'technician' && t.data.assignedTo == request.auth.uid));
     }
     match /tenants/{tenant}/tickets/{id}/{slot} {

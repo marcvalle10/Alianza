@@ -3,8 +3,10 @@
     "name": "Alianza Servicios",
     "slug": "alianza-servicios",
     "scheme": "alianza",
-    "plugins": ["expo-router"],
-    "version": "1.0.0",
+    "plugins": [
+      "expo-router"
+    ],
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/alianza-logo.png",
     "userInterfaceStyle": "light",
@@ -22,6 +24,13 @@
     "web": {
       "output": "single",
       "favicon": "./assets/alianza-logo.png"
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "281cb574-ae1e-4c4b-9930-f559c664bc48"
+      }
+    },
+    "owner": "marcvalle10"
   }
 }
