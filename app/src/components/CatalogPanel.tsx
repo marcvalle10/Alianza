@@ -76,7 +76,7 @@ export function CatalogPanel() {
   const siteChoices=catalog.sites.filter(s=>s.clientUid===draft?.clientUid&&(s.active||draft?.siteId===s.id)).map(s=>({value:s.id,label:s.name+(s.active?'':' (archivada)')}));
   function input(key:keyof CatalogDraft,label:string,multiline=false){return <Input key={key} label={label} value={String(draft?.[key]??'')} onChange={v=>set(key,v)} disabled={busy} multiline={multiline} email={key==='email'}/>;}
   return <View style={{gap:16}}>
-    <View style={[ui.card,{backgroundColor:'#17394f',borderColor:'#17394f'}]}><Text style={{color:'#a8d3e6',fontSize:13,fontWeight:'600'}}>OPERACIÓN EMPRESARIAL · 1.2</Text><Text style={{color:'#fff',fontSize:22,fontWeight:'700'}}>{technician?'Mis proyectos': 'Directorio y proyectos'}</Text><Text style={{color:'#dceaf1',lineHeight:21}}>{membership?companyNames[membership.tenantId]||membership.tenantId:''} · {technician?'Consulta los proyectos que diriges y tus tickets asignados.':'Clientes, ubicaciones, equipos e historial dentro de tu empresa.'}</Text></View>
+    <View style={[ui.card,{backgroundColor:'#17394f',borderColor:'#17394f'}]}><Text style={{color:'#a8d3e6',fontSize:13,fontWeight:'600'}}>OPERACIÓN EMPRESARIAL · 1.2</Text><Text style={{color:'#fff',fontSize:22,fontWeight:'700'}}>{technician?'Proyectos a tu cargo':'Organiza clientes, equipos y órdenes de trabajo'}</Text><Text style={{color:'#dceaf1',lineHeight:21}}>{membership?companyNames[membership.tenantId]||membership.tenantId:''} · {technician?'Consulta los proyectos que diriges y tus tickets asignados.':'Clientes, ubicaciones, equipos e historial dentro de tu empresa.'}</Text></View>
     <View style={ui.row}>{allowed.map(k=><View key={k} style={{flexGrow:1,flexBasis:width<600?'44%':'18%'}}><Button title={catalogLabels[k]+' · '+catalog[k].length} secondary={kind!==k} disabled={busy} onPress={()=>reset(k)}/></View>)}</View>
     {(catalogError||ticketError||error)&&<Text style={ui.error}>{error||catalogError||ticketError}</Text>}{message&&<Text style={ui.notice}>{message}</Text>}
     {draft && form ? <View style={ui.card}>
@@ -116,10 +116,11 @@ export function CatalogPanel() {
       <Related kind={kind} tickets={relatedTickets(kind,record.id,tickets,record.clientUid)}/>
     </View>:<>
       <View style={ui.card}><View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',gap:10,alignItems:'center'}}><Text style={titleText}>{catalogLabels[kind]}</Text>{admin&&<Button title={(kind==='sites'?'Nueva ':'Nuevo ')+singular[kind]} onPress={()=>start()}/>}</View>
-        <Input label={'Buscar '+catalogLabels[kind].toLowerCase()} value={search} onChange={setSearch}/>
-        {!technician&&kind!=='clients'&&<CatalogSelect label="Filtrar cliente" value={filterClient} options={[{value:'',label:'Todos los clientes'},...catalog.clients.map(c=>({value:c.id,label:c.name}))]} onChange={v=>{setFilterClient(v);setFilterSite('');}}/>}
-        {!technician&&(kind==='assets'||kind==='projects')&&<CatalogSelect label="Filtrar sucursal" value={filterSite} options={[{value:'',label:'Todas las sucursales'},...catalog.sites.filter(s=>!filterClient||s.clientUid===filterClient).map(s=>({value:s.id,label:s.name}))]} onChange={setFilterSite}/>}
-
+        <View style={{flexDirection:width>=900?'row':'column',gap:12,alignItems:width>=900?'flex-start':'stretch'}}>
+          <View style={{flex:width>=900?1:undefined,minWidth:0}}><Input label={'Buscar '+catalogLabels[kind].toLowerCase()} value={search} onChange={setSearch}/></View>
+          {!technician&&kind!=='clients'&&<View style={{flex:width>=900?1:undefined,minWidth:0}}><CatalogSelect label="Filtrar cliente" value={filterClient} options={[{value:'',label:'Todos los clientes'},...catalog.clients.map(c=>({value:c.id,label:c.name}))]} onChange={v=>{setFilterClient(v);setFilterSite('');}}/></View>}
+          {!technician&&(kind==='assets'||kind==='projects')&&<View style={{flex:width>=900?1:undefined,minWidth:0}}><CatalogSelect label="Filtrar sucursal" value={filterSite} options={[{value:'',label:'Todas las sucursales'},...catalog.sites.filter(s=>!filterClient||s.clientUid===filterClient).map(s=>({value:s.id,label:s.name}))]} onChange={setFilterSite}/></View>}
+        </View>
         <View style={ui.row}><Button title="Activos / abiertos" secondary={showArchived} onPress={()=>setShowArchived(false)}/><Button title="Todos, incluidos históricos" secondary={!showArchived} onPress={()=>setShowArchived(true)}/></View>
       </View>
       {!visible.length&&<View style={ui.card}><Text style={ui.label}>Sin registros que mostrar</Text><Text style={ui.subtitle}>{admin?'Agrega un registro desde el botón Nuevo.':'El personal de Alianza gestionará las altas que correspondan.'}</Text></View>}
