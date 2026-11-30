@@ -1,0 +1,121 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {createServer}=require('node:http');
+const {chromium}=require('playwright');
+const root=path.resolve('app/dist'),origin='http://127.0.0.1:8094';
+const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.ico':'image/x-icon'};
+async function run(){
+ const server=createServer(async(req,res)=>{
+   try{const url=new URL(req.url,origin),file=path.resolve(root,'.'+(path.extname(url.pathname)?url.pathname:'/index.html'));
+     if(!file.startsWith(root+path.sep)){res.writeHead(404).end();return;}
+     const data=await fs.readFile(file);res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream'}).end(data);
+   }catch{if(!res.headersSent)res.writeHead(404);res.end();}
+ });
+ await new Promise(resolve=>server.listen(8094,'127.0.0.1',resolve));
+ await fs.mkdir('tmp',{recursive:true});
+ const browser=await chromium.launch({headless:true,channel:'msedge'});
+ try{
+  async function login(role,viewport={width:1440,height:980}){
+   const context=await browser.newContext({viewport,acceptDownloads:true});
+   await context.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'||r.request().url().startsWith('blob:')||r.request().url().startsWith('data:')?r.continue():r.abort());
+   const p=await context.newPage();p.setDefaultTimeout(25000);p.on('pageerror',e=>console.error('UI',e.message));p.on('dialog',d=>d.accept());
+   await p.goto(origin);await p.getByLabel('Correo electrónico').fill(role+'@example.test');await p.getByLabel('Contraseña',{exact:false}).first().fill('Demo-Alianza-2026!');await p.getByRole('checkbox',{name:/Entiendo que el acceso/}).check();await p.getByRole('button',{name:'Entrar',exact:true}).click();await p.getByRole('heading',{name:/^Hola,/}).waitFor();return p;
+  }
+  const nav=(p,label)=>p.locator('.sidebar').getByRole('button',{name:label,exact:true}).click();
+  const button=(p,name)=>p.getByRole('button',{name,exact:true});
+  const choose=async(p,label,option)=>{await p.getByRole('button',{name:new RegExp('^'+label+':')}).click();await button(p,option).click();};
+  const tab=async(p,kind)=>{await p.getByRole('button',{name:new RegExp('^'+kind+' · ')}).click();};
+  const saved=async(p)=>{await button(p,'Guardar registro').click();await p.getByRole('main').getByText('Registro guardado correctamente.',{exact:true}).waitFor();};
+  const admin=await login('admin');
+  await nav(admin,'Directorio y proyectos');
+  await button(admin,'Nuevo cliente').click();
+  await choose(admin,'Cuenta cliente','Cliente de prueba');
+  await admin.getByRole('main').getByLabel('Nombre del cliente').fill('Empresa de laboratorio');
+  await admin.getByRole('main').getByLabel('Contacto responsable').fill('Responsable ficticio');
+  await admin.getByRole('main').getByLabel('Correo de contacto').fill('client@example.test');
+  await saved(admin);
+  await tab(admin,'Sucursales');await button(admin,'Nueva sucursal').click();
+  await choose(admin,'Cuenta cliente','Empresa de laboratorio');
+  await admin.getByRole('main').getByLabel('Nombre de la sucursal').fill('Laboratorio Centro');
+  await admin.getByRole('main').getByLabel('Domicilio de sucursal').fill('Domicilio ficticio Centro');
+  await admin.getByRole('main').getByLabel('Área / departamento').fill('TI de prueba');
+  await saved(admin);
+  await tab(admin,'Equipos');await button(admin,'Nuevo equipo').click();
+  await choose(admin,'Cuenta cliente','Empresa de laboratorio');await choose(admin,'Sucursal','Laboratorio Centro');
+  await admin.getByRole('main').getByLabel('Nombre del equipo').fill('Conmutador de laboratorio');
+  await admin.getByRole('main').getByLabel('Marca').fill('Marca de prueba');await admin.getByRole('main').getByLabel('Modelo').fill('Modelo ficticio');await admin.getByRole('main').getByLabel('Número de serie / inventario').fill('LAB-001');await saved(admin);
+  await tab(admin,'Proyectos');await button(admin,'Nuevo proyecto').click();
+  await choose(admin,'Cuenta cliente','Empresa de laboratorio');await choose(admin,'Sucursal','Laboratorio Centro');
+  await admin.getByRole('main').getByLabel('Nombre del proyecto').fill('Modernización de laboratorio');
+  await admin.getByRole('main').getByLabel('Alcance del proyecto').fill('Instalación y configuración de infraestructura ficticia.');
+  await choose(admin,'Técnico líder','Técnico de prueba');await choose(admin,'Estado del proyecto','En curso');await saved(admin);
+  await admin.screenshot({path:'tmp/v12-project.png',fullPage:true});
+  console.log('Directorio: cliente, sucursal, equipo y proyecto creados por interfaz.');
+  await button(admin,'Nuevo reporte para este proyecto').click();
+  await choose(admin,'Equipo vinculado','Conmutador de laboratorio');
+  await button(admin,'Completar campos vacíos desde catálogo').click();
+  assert.equal(await admin.getByRole('main').getByLabel('Empresa / cliente').inputValue(),'Empresa de laboratorio');
+  assert.equal(await admin.getByRole('main').getByLabel('Equipo / sistema').inputValue(),'Conmutador de laboratorio');
+  assert.equal(await admin.getByRole('main').getByLabel('Correo electrónico').inputValue(),'client@example.test');
+  await admin.getByRole('main').getByLabel('Descripción de la falla, necesidad o alcance solicitado').fill('Servicio de proyecto generado desde catálogo.');
+  await admin.getByRole('checkbox',{name:/Revisé la información/}).check();await button(admin,'Enviar reporte').click();
+  await admin.waitForURL(/\/tickets\/[a-zA-Z0-9]{20}$/);
+  const id=new URL(admin.url()).pathname.split('/').at(-1);
+  await button(admin,'Consultar proyecto vinculado').waitFor();
+  console.log('Ticket nuevo vinculado al proyecto y equipo, con campos del catálogo.');
+  // Existing v1.1 ticket: create without links then link through admin record.
+  const client=await login('client',{width:390,height:844});
+  await client.getByRole('button',{name:'Crear reporte',exact:true}).click();
+  await client.getByRole('main').getByLabel('Empresa / cliente').fill('Empresa de laboratorio');
+  await client.getByRole('main').getByLabel('Contacto responsable').fill('Responsable ficticio');
+  await client.getByRole('main').getByLabel('Equipo / sistema').fill('Equipo previo');
+  await client.getByRole('main').getByLabel('Descripción de la falla, necesidad o alcance solicitado').fill('Servicio anterior, sin vínculo inicial.');
+  await client.getByRole('checkbox',{name:/Revisé la información/}).check();
+  await button(client,'Enviar reporte').click();await client.waitForURL(/\/tickets\/[a-zA-Z0-9]{20}$/);
+  const oldId=new URL(client.url()).pathname.split('/').at(-1);
+  await nav(admin,'Servicios');
+  await admin.getByRole('button',{name:'Abrir reporte '+oldId,exact:true}).click();
+  await button(admin,'Editar vínculos').click();
+  await choose(admin,'Sucursal vinculada','Laboratorio Centro');await choose(admin,'Equipo vinculado','Conmutador de laboratorio');await choose(admin,'Proyecto vinculado','Modernización de laboratorio');
+  await button(admin,'Guardar vínculos').click();await admin.getByRole('main').getByText('Vinculación guardada en la bitácora.').waitFor();
+  await admin.getByRole('main').getByText('Vínculos de catálogo actualizados · Pendiente',{exact:true}).waitFor();
+  await client.getByRole('button',{name:'Consultar proyecto vinculado',exact:true}).waitFor();await button(client,'Consultar proyecto vinculado').click();
+  await client.getByRole('main').getByText('0 concluidos de 2 tickets no cancelados.',{exact:true}).waitFor();
+  assert.equal(await client.getByRole('button',{name:'Editar proyecto',exact:true}).count(),0);
+  await client.screenshot({path:'tmp/v12-project-mobile.png',fullPage:true});
+  const tech=await login('technician');await nav(tech,'Mis proyectos');
+  await button(tech,'Ver proyecto · Modernización de laboratorio').click();
+  await tech.getByRole('main').getByText(/Avance de tus tickets visibles/).waitFor();
+  assert.equal(await tech.getByRole('button',{name:/^Clientes ·/}).count(),0);
+  assert.equal(await tech.getByRole('button',{name:'Editar proyecto',exact:true}).count(),0);
+  await admin.getByRole('button',{name:'Consultar proyecto vinculado',exact:true}).click();
+  await admin.getByRole('main').getByText('0 concluidos de 2 tickets no cancelados.',{exact:true}).waitFor();
+  console.log('Proyecto visible para el cliente y técnico líder; historial y vinculación de ticket previo OK.');
+  // Finish one linked ticket and verify live project progress, without automatically closing the project.
+  await nav(admin,'Servicios');await button(admin,'Abrir reporte '+id).click();
+  await admin.getByRole('main').getByLabel('Técnico asignado').selectOption('demo-tech');await button(admin,'Guardar cambios').click();await admin.getByRole('main').getByText('Cambios guardados en Firebase.').waitFor();
+  await nav(tech,'Servicios');await button(tech,'Abrir reporte '+id).click();
+  await tech.getByRole('main').getByLabel('Etapa del servicio').selectOption('En proceso');await tech.getByRole('main').getByLabel('Diagnóstico técnico / causa probable').fill('Diagnóstico ficticio de proyecto');await tech.getByRole('main').getByLabel('Detalle del trabajo realizado').fill('Configuración ficticia.');
+  await button(tech,'Guardar cambios').click();await tech.getByRole('main').getByText('Cambios guardados en Firebase.').waitFor();
+  await tech.getByRole('main').getByText('Funcionando correctamente',{exact:true}).click();await tech.getByRole('main').getByText('Correctas',{exact:true}).click();
+  await tech.getByRole('main').getByLabel('Etapa del servicio').selectOption('Pendiente de conformidad');await button(tech,'Guardar cambios').click();
+  await tech.getByRole('main').getByLabel('Tu nombre para la conformidad').fill('Técnico ficticio');await tech.getByRole('checkbox',{name:/Confirmo la recepción/}).check();await button(tech,'Registrar conformidad').click();await tech.getByRole('main').getByText('Conformidad registrada en Firebase.').waitFor();
+  await client.locator('.bottom-nav').getByRole('button',{name:'Servicios',exact:true}).click();
+  await client.getByRole('main').locator('.mobile-card').filter({hasText:id}).click();
+  await client.getByRole('main').getByLabel('Tu nombre para la conformidad').fill('Cliente ficticio');await client.getByRole('checkbox',{name:/Confirmo la recepción/}).check();await button(client,'Registrar conformidad').click();
+  await client.getByRole('main').getByText('Conformidad registrada en Firebase.').waitFor();
+  await button(admin,'Cerrar expediente').click();await admin.getByRole('main').locator('.record-tags .status:visible').filter({hasText:'Concluido'}).waitFor();
+  await button(admin,'Consultar proyecto vinculado').click();
+  await admin.getByRole('main').getByText('1 concluidos de 2 tickets no cancelados.',{exact:true}).waitFor();
+  console.log('El cierre controlado de un ticket actualizó el avance del proyecto al 50%.');
+  await admin.screenshot({path:'tmp/v12-project-linked.png',fullPage:true});
+  await tab(admin,'Equipos');await button(admin,'Ver equipo · Conmutador de laboratorio').click();
+  await button(admin,'Archivar registro').click();await admin.getByRole('main').getByText('Registro archivado. Se conserva su historial.',{exact:true}).waitFor();
+  await admin.getByRole('main').getByText('Historial de servicios',{exact:true}).waitFor();
+  await button(admin,'Reactivar registro').click();await admin.getByRole('main').getByText('Registro reactivado.',{exact:true}).waitFor();
+  console.log('Equipo archivado y reactivado conservando historial.');
+  assert.ok(id!==oldId);
+ }finally{await browser.close();server.close();}
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});

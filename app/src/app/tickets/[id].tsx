@@ -6,6 +6,7 @@ import { NativeConformities, NativeFiles, NativePdf, useNativeConformities } fro
 import { calculateCosts, normalizeCosts } from '../../domain/costs';
 import { recordValues, fieldBinding } from '../../domain/record';
 import { type Ticket, type TicketStatus, allowedTransitions, clientOwner, isTerminal, localVisitText, parseVisit } from '../../domain/tickets';
+import { TicketCatalogPanel } from '../../components/CatalogLinks';
 import { ActivityHistory } from '../../components/Operations';
 import { friendlyError } from '../../services/firebase';
 import { useSession } from '../../services/session';
@@ -124,6 +125,7 @@ function TicketDetailContent() {
         </>}
         {ticket.cancellationReason && <Text style={ui.subtitle}>Cancelación: {ticket.cancellationReason}</Text>}
       </View>
+      <TicketCatalogPanel key={ticket.id} ticket={ticket} editable={Boolean(canEdit&&!busy&&!dirty)}/>
       {sections.slice(1).map((section, index) => <Collapsible key={section.title} title={section.title} open={opened.includes(section.title)} onToggle={() => toggle(section.title)}>
         {index === 5 && <NativeFiles key={ticket.id} ticket={ticket} edit={canEdit && !busy} />}
         {index === 8 && <NativeConformities key={ticket.id} ticket={ticket} entries={entries} />}

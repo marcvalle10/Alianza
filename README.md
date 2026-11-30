@@ -104,3 +104,6 @@ La plantilla reciente falló por dependencias no publicadas en el registro dispo
 
 ## Desarrollo 1.1
 La rama `codex/servicios-v1.1` utiliza un entorno aislado de forma predeterminada. Consulta [la guía de la versión 1.1](docs/version-1.1.md) para el nuevo flujo, agenda, bitácora, avisos, migración de expedientes y pruebas. No se debe desplegar sobre el piloto publicado de la 1.0.
+
+## Desarrollo 1.2
+Consulta [la guía de la versión 1.2](docs/version-1.2.md) para los módulos de clientes, sucursales, equipos y proyectos, vínculos con expedientes, permisos y laboratorio ficticio. Mantener la entrega anterior sin cambios.

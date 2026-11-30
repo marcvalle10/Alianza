@@ -27,6 +27,7 @@ export function ActivityHistory({ ticket, people = [] }: { ticket: Ticket; peopl
       <Text style={ui.subtitle}>{entry.at?.toDate().toLocaleString('es-MX') || 'Confirmando fecha'} · {roleNames[entry.actorRole]}{membership?.role === 'admin' ? ' · ' + name(entry.actorUid) : ''}</Text>
       {membership?.role === 'admin' && entry.assignedTo && <Text style={ui.subtitle}>Técnico: {name(entry.assignedTo)}</Text>}
       {entry.visitAt && <Text style={ui.subtitle}>Visita: {entry.visitAt.toDate().toLocaleString('es-MX')}</Text>}
+      {entry.links && <Text style={ui.subtitle}>{entry.links.siteId ? 'Sucursal vinculada' : 'Sin vínculo de sucursal'}{entry.links.assetId ? ' · Equipo vinculado' : ''}{entry.links.projectId ? ' · Proyecto vinculado' : ''}</Text>}
       {entry.cancellationReason && <Text>Motivo: {entry.cancellationReason}</Text>}
     </View>)}
   </View>;

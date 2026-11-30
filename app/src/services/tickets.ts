@@ -1,5 +1,6 @@
 import { collection, doc, onSnapshot, orderBy, query, runTransaction, serverTimestamp, Timestamp, where, writeBatch } from 'firebase/firestore';
 import { type Membership, type Ticket, type TicketRequest, type TicketStatus, type TicketActivity, type ActivityType, clientOwner, validateRequest, allowedTransitions } from '../domain/tickets';
+import { type CatalogLinks, hasLinks } from '../domain/catalog';
 import { getFirebase } from './firebase';
 
 function tickets(tenantId: string) { return collection(getFirebase().db, 'tenants', tenantId, 'tickets'); }
@@ -15,7 +16,7 @@ export function watchActivity(tenantId: string, id: string, next: (entries: Tick
   return onSnapshot(query(collection(doc(tickets(tenantId), id), 'activity'), orderBy('at', 'desc')), snapshot =>
     next(snapshot.docs.map(d => ({ ...d.data(), id: d.id } as TicketActivity))), error);
 }
-export async function createTicket(member: Membership, uid: string, request: TicketRequest, id: string, selectedClient?: string) {
+export async function createTicket(member: Membership, uid: string, request: TicketRequest, id: string, selectedClient?: string, links?: CatalogLinks) {
   const cleaned = Object.fromEntries(Object.entries(request).map(([key, value]) => [key, value.trim()])) as TicketRequest;
   const problem = validateRequest(cleaned);
   if (problem) throw new Error(problem);
@@ -27,10 +28,10 @@ export async function createTicket(member: Membership, uid: string, request: Tic
   const data = { tenantId: member.tenantId, createdBy: uid, clientUid, assignedTo: null, status: 'Pendiente',
     workflowVersion: 2, request: cleaned, diagnosis: '', workDetail: '', result: '', finalTests: '', testReason: '',
     createdAt: serverTimestamp(), updatedAt: serverTimestamp(), visitAt: null, cancellationReason: '',
-    lastActivityId: event.id, lastActivityType: 'created', updatedBy: uid };
+    lastActivityId: event.id, lastActivityType: 'created', updatedBy: uid, ...(hasLinks(links) ? {links} : {}) };
   batch.set(ref, data);
   batch.set(event, { type: 'created', actorUid: uid, actorRole: member.role, at: serverTimestamp(),
-    status: data.status, assignedTo: null, clientUid, visitAt: null, cancellationReason: '' });
+    status: data.status, assignedTo: null, clientUid, visitAt: null, cancellationReason: '', ...(hasLinks(links) ? {links} : {}) });
   await batch.commit();
 }
 export function newTicketId(tenantId: string) { return doc(tickets(tenantId)).id; }
@@ -88,5 +89,20 @@ export async function acceptConformity(tenant: string, id: string, party: Party,
     const current = await transaction.get(ticket);
     if (!current.exists() || current.data().updatedAt?.toDate().getTime() !== expectedVersion) throw Object.assign(new Error('El expediente cambió.'), { code: 'record-conflict' });
     transaction.set(doc(ticket, 'conformities', party), { uid, name: name.trim(), termsVersion: 'service-v1', acceptedAt: serverTimestamp() });
+  });
+}
+
+export async function updateTicketLinks(member: Membership, ticketId: string, links: CatalogLinks, expectedVersion: number | null) {
+  const {db,auth} = getFirebase();
+  const uid = auth.currentUser?.uid;
+  if (!uid || member.role !== 'admin') throw new Error('Solo administración puede vincular expedientes existentes.');
+  const ref = doc(tickets(member.tenantId),ticketId), event = doc(collection(ref,'activity'));
+  await runTransaction(db,async tx=>{
+    const snap = await tx.get(ref);
+    if (!snap.exists() || (snap.data().updatedAt?.toDate().getTime() ?? null)!==expectedVersion) throw Object.assign(new Error('El expediente cambió.'),{code:'record-conflict'});
+    const old = snap.data() as Ticket;
+    if (old.workflowVersion !== 2 || !old.clientUid || ['Concluido','Cancelado','Pendiente de conformidad'].includes(old.status)) throw new Error('El expediente no permite cambios de vinculación.');
+    tx.update(ref,{links,updatedAt:serverTimestamp(),updatedBy:uid,lastActivityId:event.id,lastActivityType:'catalog'});
+    tx.set(event,{type:'catalog',actorUid:uid,actorRole:'admin',at:serverTimestamp(),status:old.status,assignedTo:old.assignedTo,clientUid:old.clientUid,visitAt:old.visitAt ?? null,cancellationReason:old.cancellationReason || '',links});
   });
 }

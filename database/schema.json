@@ -92,7 +92,8 @@
       "cancellationReason": "required for Cancelado; otherwise empty",
       "updatedBy": "authenticated actor UID; v2",
       "lastActivityId": "pointer to activity document created atomically with ticket update",
-      "lastActivityType": "created | assignment | schedule | status | client | edit"
+      "lastActivityType": "created | assignment | schedule | status | client | edit | catalog",
+      "links": "optional map {siteId:string|null,assetId:string|null,projectId:string|null}; same active client and site at linking; editable only via separately audited admin write while ticket open; absent legacy means no link"
     },
     "tenants/{tenantId}/tickets/{ticketId}/conformities/{party}": {
       "party": "document ID provider or client",
@@ -106,7 +107,7 @@
       "createdAt": "server timestamp"
     },
     "tenants/{tenantId}/tickets/{ticketId}/activity/{eventId}": {
-      "type": "created | assignment | schedule | status | client | edit",
+      "type": "created | assignment | schedule | status | client | edit | catalog",
       "actorUid": "authenticated UID",
       "actorRole": "role in same tenant at event time",
       "at": "server timestamp",
@@ -115,7 +116,62 @@
       "clientUid": "responsible client UID or null",
       "visitAt": "timestamp or null",
       "cancellationReason": "required for Cancelado",
-      "policy": "append-only, linked atomically to parent; inherits parent access"
+      "policy": "append-only, linked atomically to parent; inherits parent access",
+      "links": "optional exact copy of links on catalog link or linked creation events"
+    },
+    "tenants/{tenantId}/clients/{clientUid}": {
+      "tenantId": "immutable tenant ID",
+      "clientUid": "immutable responsible client UID of same tenant",
+      "name": "nonempty string <=120",
+      "createdAt": "server timestamp, immutable",
+      "updatedAt": "server timestamp",
+      "updatedBy": "verified administrator UID",
+      "contact": "optional string <=120",
+      "email": "optional string <=160, email format",
+      "phone": "optional string <=30",
+      "active": "boolean; archive/reactivate, no client deletion; ID must equal existing active member UID on creation"
+    },
+    "tenants/{tenantId}/sites/{siteId}": {
+      "tenantId": "immutable tenant ID",
+      "clientUid": "immutable responsible client UID of same tenant",
+      "name": "nonempty string <=120",
+      "createdAt": "server timestamp, immutable",
+      "updatedAt": "server timestamp",
+      "updatedBy": "verified administrator UID",
+      "address": "nonempty string <=300",
+      "department": "optional string <=120",
+      "contact": "optional string <=120",
+      "active": "boolean; parent profile must be active when active"
+    },
+    "tenants/{tenantId}/assets/{assetId}": {
+      "tenantId": "immutable tenant ID",
+      "clientUid": "immutable responsible client UID of same tenant",
+      "name": "nonempty string <=120",
+      "createdAt": "server timestamp, immutable",
+      "updatedAt": "server timestamp",
+      "updatedBy": "verified administrator UID",
+      "siteId": "immutable site of same client",
+      "brand": "optional string <=100",
+      "model": "optional string <=100",
+      "serial": "optional string <=120",
+      "location": "optional string <=200 (manual, no GPS)",
+      "notes": "optional string <=1000",
+      "active": "boolean; parent profile and site must be active when active"
+    },
+    "tenants/{tenantId}/projects/{projectId}": {
+      "tenantId": "immutable tenant ID",
+      "clientUid": "immutable responsible client UID of same tenant",
+      "name": "nonempty string <=120",
+      "createdAt": "server timestamp, immutable",
+      "updatedAt": "server timestamp",
+      "updatedBy": "verified administrator UID",
+      "siteId": "immutable site of same client",
+      "description": "required scope <=1000",
+      "leadUid": "active tenant technician UID or null",
+      "status": "Planeado | En curso | En pausa | Finalizado | Cancelado",
+      "startAt": "optional Firestore Timestamp (date entered as UTC midnight)",
+      "dueAt": "optional Firestore Timestamp >= startAt when both exist",
+      "progress": "not stored; derived from closed non-cancelled linked tickets accessible to viewer"
     }
   },
   "notes": [

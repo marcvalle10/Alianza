@@ -1,19 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { Switch, Text, View } from 'react-native';
 import { Button, Collapsible, Input, Page, ui } from '../../components/ui';
 import { blankRequest, priorities, requestFields, serviceTypes, validateRequest } from '../../domain/tickets';
+import { NewTicketLinks } from '../../components/CatalogLinks';
+import { type CatalogLinks, emptyLinks, fillEmptyFields } from '../../domain/catalog';
 import { friendlyError } from '../../services/firebase';
 import { useSession } from '../../services/session';
 import { watchCompanyUsers, type CompanyUser } from '../../services/users';
 import { createTicket, newTicketId } from '../../services/tickets';
 export default function NewTicket() {
   const { user, membership } = useSession();
+  const params=useLocalSearchParams<{clientUid?:string;siteId?:string;projectId?:string;assetId?:string}>();
+  const [links,setLinks]=useState<CatalogLinks>(()=>({siteId:params.siteId||null,assetId:params.assetId||null,projectId:params.projectId||null}));
   const [request, setRequest] = useState(() => blankRequest(membership?.role === 'admin' ? '' : user?.email ?? ''));
   const [opened,setOpened] = useState<string[]>(['Datos principales']);
   const toggle = (title: string) => setOpened(all=>all.includes(title)?all.filter(t=>t!==title):[...all,title]);
   const [people, setPeople] = useState<CompanyUser[]>([]);
-  const [clientUid, setClientUid] = useState('');
+  const [clientUid, setClientUid] = useState(params.clientUid || '');
   useEffect(() => {
     if (membership?.role === 'admin') return watchCompanyUsers(membership.tenantId, setPeople, e => setError(friendlyError(e)));
   }, [membership?.tenantId, membership?.role]);
@@ -29,7 +33,7 @@ export default function NewTicket() {
     sending.current = true; setBusy(true); setError('');
     try {
       id.current ??= newTicketId(membership.tenantId);
-      await createTicket(membership, user.uid, request, id.current, clientUid);
+      await createTicket(membership, user.uid, request, id.current, clientUid, links);
       router.replace({ pathname: '/tickets/[id]', params: { id: id.current } });
     } catch (e) { setError(friendlyError(e)); }
     finally { sending.current = false; setBusy(false); }
@@ -37,7 +41,8 @@ export default function NewTicket() {
   if (membership?.role === 'technician') return <Redirect href="/tickets" />;
   return <Page title="Nuevo reporte de servicio">
     <Text style={ui.notice}>Usa datos ficticios. Durante la atención podrán agregarse evidencias, cotización y conformidades al expediente.</Text>
-    {membership?.role === 'admin' && <View style={ui.card}><Text style={ui.label}>Cliente responsable *</Text><Text style={ui.subtitle}>Selecciona la cuenta destinataria del reporte; el autor quedará registrado por separado.</Text><View style={ui.row}>{people.filter(p => p.role === 'client').map(p => <Button key={p.uid} title={p.name || p.uid} secondary={clientUid !== p.uid} onPress={() => setClientUid(p.uid)} disabled={busy} />)}</View>{!people.some(p => p.role === 'client') && <Text style={ui.subtitle}>Activa una cuenta de cliente para esta empresa.</Text>}</View>}
+    {membership?.role === 'admin' && <View style={ui.card}><Text style={ui.label}>Cliente responsable *</Text><Text style={ui.subtitle}>Selecciona la cuenta destinataria del reporte; el autor quedará registrado por separado.</Text><View style={ui.row}>{people.filter(p => p.role === 'client').map(p => <Button key={p.uid} title={p.name || p.uid} secondary={clientUid !== p.uid} onPress={() => {if(clientUid!==p.uid)setLinks(emptyLinks());setClientUid(p.uid);}} disabled={busy} />)}</View>{!people.some(p => p.role === 'client') && <Text style={ui.subtitle}>Activa una cuenta de cliente para esta empresa.</Text>}</View>}
+    <NewTicketLinks owner={membership?.role==='admin'?clientUid:user?.uid||''} value={links} onChange={setLinks} disabled={busy} onApply={defaults=>setRequest(r=>fillEmptyFields(r,defaults))}/>
     {[['Datos principales',true],['Información complementaria',false]].map(([title, requiredFields]) => <Collapsible key={String(title)} title={String(title)} open={opened.includes(String(title))} onToggle={()=>toggle(String(title))}>{requestFields.filter(([, , required])=>required===requiredFields).map(([key, label, required]) => <Input key={key} label={`${label}${required ? ' *' : ' (opcional)'}`} value={request[key]} onChange={value => setRequest(r => ({ ...r, [key]: value }))} disabled={busy} multiline={key === 'description'} email={key === 'email'} />)}</Collapsible>)}
     <Text style={ui.label}>Prioridad</Text><View style={ui.row}>{priorities.map(value => <Button key={value} title={value} disabled={busy} secondary={request.priority !== value} onPress={() => setRequest(r => ({ ...r, priority: value }))} />)}</View>
     <Text style={ui.label}>Tipo de atención</Text><View style={ui.row}>{serviceTypes.map(value => <Button key={value} title={value} disabled={busy} secondary={!request.serviceType.split('|').includes(value)} onPress={() => setRequest(r => ({ ...r, serviceType: r.serviceType.split('|').includes(value) ? r.serviceType.split('|').filter(v => v !== value).join('|') : [...r.serviceType.split('|').filter(Boolean), value].join('|') }))} />)}</View>

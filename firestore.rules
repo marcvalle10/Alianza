@@ -42,22 +42,18 @@ service cloud.firestore {
     function validRequest(r) {
       return r is map && r.keys().hasOnly(["company","rfc","order","contact","phone","email","address","department","location","equipment","brand","model","serial","quantity","equipmentLocation","description","priority","serviceType"])
         && r.keys().hasAll(["company","rfc","order","contact","phone","email","address","department","location","equipment","brand","model","serial","quantity","equipmentLocation","description","priority","serviceType"])
-        && text(r.company)
         && text(r.rfc)
         && text(r.order)
-        && text(r.contact)
         && text(r.phone)
         && text(r.email)
         && text(r.address)
         && text(r.department)
         && text(r.location)
-        && text(r.equipment)
         && text(r.brand)
         && text(r.model)
         && text(r.serial)
         && text(r.quantity)
         && text(r.equipmentLocation)
-        && text(r.description)
         && text(r.priority)
         && text(r.serviceType)
         && required(r.company) && required(r.contact) && required(r.equipment) && required(r.description)
@@ -171,6 +167,109 @@ service cloud.firestore {
     function validClient(tenant, uid) {
       return uid is string && uid.size() > 0 && uid.size() <= 128 && roleFor(tenant, uid) == 'client';
     }
+    // v1.2: directory and projects remain inside the active tenant.
+    function catalogPath(tenant, kind, id) {
+      return /databases/$(database)/documents/tenants/$(tenant)/$(kind)/$(id);
+    }
+    function catalogId(id) { return id is string && id.matches('[a-zA-Z0-9_-]{1,128}'); }
+    function bounded(v, max) { return v is string && v.size() <= max; }
+    function named(v) { return bounded(v, 120) && v.matches('.*[^ ].*'); }
+    function catalogRead(tenant, item, project) {
+      let role = mine(tenant);
+      return verified() && (role == 'admin' || (role == 'client' && item.clientUid == request.auth.uid)
+        || (project && role == 'technician' && item.leadUid == request.auth.uid));
+    }
+    function activeProfile(tenant, uid) {
+      return catalogId(uid) && get(catalogPath(tenant,'clients',uid)).data.active == true;
+    }
+    function siteFor(tenant, uid, id) {
+      let site = get(catalogPath(tenant,'sites',id)).data;
+      return catalogId(id) && site.clientUid == uid && site.active == true;
+    }
+    function catalogBase(tenant, data) {
+      return data.tenantId == tenant && catalogId(data.clientUid) && named(data.name)
+        && data.updatedBy == request.auth.uid && data.updatedAt == request.time;
+    }
+    function catalogCreate(data) { return data.createdAt == request.time; }
+    function catalogUpdate(old, data) {
+      return data.createdAt == old.createdAt && data.clientUid == old.clientUid && data.tenantId == old.tenantId;
+    }
+    function validProfile(tenant, id, d) {
+      return d.keys().hasOnly(['tenantId','clientUid','name','contact','email','phone','active','createdAt','updatedAt','updatedBy'])
+        && catalogBase(tenant,d) && d.clientUid == id && d.active is bool
+        && bounded(d.contact,120) && bounded(d.email,160) && (d.email == '' || d.email.matches('[^ @]+@[^ @]+[.][^ @]+'))
+        && bounded(d.phone,30);
+    }
+    function validSite(tenant,d) {
+      return d.keys().hasOnly(['tenantId','clientUid','name','address','department','contact','active','createdAt','updatedAt','updatedBy'])
+        && catalogBase(tenant,d) && d.active is bool
+        && bounded(d.address,300) && d.address.matches('.*[^ ].*') && bounded(d.department,120) && bounded(d.contact,120)
+        && (!d.active || activeProfile(tenant,d.clientUid));
+    }
+    function validAsset(tenant,d) {
+      return d.keys().hasOnly(['tenantId','clientUid','siteId','name','brand','model','serial','location','notes','active','createdAt','updatedAt','updatedBy'])
+        && catalogBase(tenant,d) && catalogId(d.siteId) && d.active is bool
+        && bounded(d.brand,100) && bounded(d.model,100) && bounded(d.serial,120)
+        && bounded(d.location,200) && bounded(d.notes,1000)
+        && (!d.active || (activeProfile(tenant,d.clientUid) && siteFor(tenant,d.clientUid,d.siteId)));
+    }
+    function openProject(d) { return d.status in ['Planeado','En curso','En pausa']; }
+    function validProject(tenant,d) {
+      return d.keys().hasOnly(['tenantId','clientUid','siteId','name','description','leadUid','status','startAt','dueAt','createdAt','updatedAt','updatedBy'])
+        && catalogBase(tenant,d) && catalogId(d.siteId)
+        && bounded(d.description,1000) && d.description.matches('.*[^ ].*')
+        && d.status in ['Planeado','En curso','En pausa','Finalizado','Cancelado']
+        && (d.startAt == null || d.startAt is timestamp) && (d.dueAt == null || d.dueAt is timestamp)
+        && (d.startAt == null || d.dueAt == null || d.startAt <= d.dueAt)
+        && (d.leadUid == null || (catalogId(d.leadUid) && validAssignee(tenant,d.leadUid)))
+        && (!openProject(d) || (activeProfile(tenant,d.clientUid) && siteFor(tenant,d.clientUid,d.siteId)));
+    }
+    match /tenants/{tenant}/clients/{id} {
+      allow read: if catalogRead(tenant,resource.data,false);
+      allow create: if admin(tenant) && validProfile(tenant,id,request.resource.data) && request.resource.data.active == true
+        && validClient(tenant,id) && catalogCreate(request.resource.data);
+      allow update: if admin(tenant) && validProfile(tenant,id,request.resource.data)
+        && catalogUpdate(resource.data,request.resource.data) && (!request.resource.data.active || validClient(tenant,id));
+      allow delete: if false;
+    }
+    match /tenants/{tenant}/sites/{id} {
+      allow read: if catalogRead(tenant,resource.data,false);
+      allow create: if admin(tenant) && catalogId(id) && request.resource.data.active == true
+        && validSite(tenant,request.resource.data) && catalogCreate(request.resource.data);
+      allow update: if admin(tenant) && validSite(tenant,request.resource.data) && catalogUpdate(resource.data,request.resource.data);
+      allow delete: if false;
+    }
+    match /tenants/{tenant}/assets/{id} {
+      allow read: if catalogRead(tenant,resource.data,false);
+      allow create: if admin(tenant) && catalogId(id) && request.resource.data.active == true
+        && validAsset(tenant,request.resource.data) && catalogCreate(request.resource.data);
+      allow update: if admin(tenant) && validAsset(tenant,request.resource.data) && catalogUpdate(resource.data,request.resource.data)
+        && request.resource.data.siteId == resource.data.siteId;
+      allow delete: if false;
+    }
+    match /tenants/{tenant}/projects/{id} {
+      allow read: if catalogRead(tenant,resource.data,true);
+      allow create: if admin(tenant) && catalogId(id) && openProject(request.resource.data)
+        && validProject(tenant,request.resource.data) && catalogCreate(request.resource.data);
+      allow update: if admin(tenant) && validProject(tenant,request.resource.data) && catalogUpdate(resource.data,request.resource.data)
+        && request.resource.data.siteId == resource.data.siteId;
+      allow delete: if false;
+    }
+    function assetFor(tenant,uid,site,id) {
+      let item = get(catalogPath(tenant,'assets',id)).data;
+      return catalogId(id) && item.active == true && item.clientUid == uid && item.siteId == site;
+    }
+    function projectFor(tenant,uid,site,id) {
+      let item = get(catalogPath(tenant,'projects',id)).data;
+      return catalogId(id) && openProject(item) && item.clientUid == uid && item.siteId == site;
+    }
+    function linksValid(tenant,uid,links) {
+      return links is map && links.keys().hasOnly(['siteId','assetId','projectId'])
+        && ((links.siteId == null && links.assetId == null && links.projectId == null)
+          || (activeProfile(tenant,uid) && siteFor(tenant,uid,links.siteId)
+            && (links.assetId == null || assetFor(tenant,uid,links.siteId,links.assetId))
+            && (links.projectId == null || projectFor(tenant,uid,links.siteId,links.projectId))));
+    }
     function transition(old, next, isAdmin) {
       return old == next
         || (isAdmin && next == 'Cancelado' && !(old in ['Concluido', 'Cancelado']))
@@ -203,14 +302,22 @@ service cloud.firestore {
             'status': next.status, 'assignedTo': next.assignedTo, 'clientUid': next.clientUid,
             'visitAt': next.visitAt, 'cancellationReason': next.cancellationReason};
       }
+      function catalogAudit(next, type, role) {
+        let event = activityPath(next.lastActivityId);
+        let data = getAfter(event).data;
+        return next.lastActivityId is string && next.lastActivityId.matches('[a-zA-Z0-9_-]{1,100}')
+          && next.lastActivityType == type && next.updatedBy == request.auth.uid && !exists(event)
+          && data == {'type': type, 'actorUid': request.auth.uid, 'actorRole': role, 'at': request.time,
+            'status': next.status, 'assignedTo': next.assignedTo, 'clientUid': next.clientUid,
+            'visitAt': next.visitAt, 'cancellationReason': next.cancellationReason, 'links': next.links};
+      }
       function workFields() { return ['status','diagnosis','workDetail','result','finalTests','testReason','details','updatedAt','completedAt']; }
       function v2Change(old, next) {
         let changed = next.diff(old).affectedKeys();
         let role = mine(tenant);
         let isAdmin = role == 'admin';
         let editable = ['status','diagnosis','workDetail','result','finalTests','testReason','details','updatedAt','completedAt','lastActivityId','lastActivityType','updatedBy'];
-        return old.workflowVersion == 2 && next.workflowVersion == 2
-          && next.updatedAt == request.time && !(old.status in ['Concluido','Cancelado'])
+        return next.updatedAt == request.time && !(old.status in ['Concluido','Cancelado'])
           && transition(old.status, next.status, isAdmin)
           && auditValid(next, eventType(old, next), role)
           && workValid(next) && closureValid(old, next)
@@ -229,21 +336,32 @@ service cloud.firestore {
               && (isAdmin || (role == 'technician' && old.assignedTo == request.auth.uid))
               && changed.hasOnly(isAdmin ? editable.concat(['assignedTo','clientUid','visitAt','cancellationReason']) : editable)));
       }
+      function catalogLinkChange(old,next) {
+        return admin(tenant) && old.workflowVersion == 2 && old.clientUid != null
+          && !(old.status in ['Concluido','Cancelado','Pendiente de conformidad']) && !signed()
+          && next.updatedAt == request.time
+          && next.get('links',null) != old.get('links',null)
+          && next.diff(old).affectedKeys().hasOnly(['links','updatedAt','updatedBy','lastActivityId','lastActivityType'])
+          && catalogAudit(next,'catalog','admin');
+      }
       allow get, list: if reader(tenant, resource.data);
-      allow create: if verified() && mine(tenant) in ['client', 'admin']
-        && request.resource.data.keys().hasOnly(['tenantId','createdBy','clientUid','workflowVersion','assignedTo','status','request','diagnosis','workDetail','result','finalTests','testReason','createdAt','updatedAt','visitAt','cancellationReason','lastActivityId','lastActivityType','updatedBy'])
-        && request.resource.data.tenantId == tenant
-        && request.resource.data.createdBy == request.auth.uid && request.resource.data.workflowVersion == 2
-        && (mine(tenant) == 'client' ? request.resource.data.clientUid == request.auth.uid : validClient(tenant, request.resource.data.clientUid))
-        && request.resource.data.assignedTo == null && request.resource.data.visitAt == null && request.resource.data.cancellationReason == ''
-        && request.resource.data.status == 'Pendiente'
-        && validRequest(request.resource.data.request)
-        && request.resource.data.diagnosis == '' && request.resource.data.workDetail == ''
-        && request.resource.data.result == '' && request.resource.data.finalTests == '' && request.resource.data.testReason == ''
-        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time
-        && auditValid(request.resource.data, 'created', mine(tenant));
+      function createTicketV2(d) {
+        let role = mine(tenant);
+        let linked = d.keys().hasAny(['links']);
+        return role in ['client','admin']
+          && d.keys().hasOnly(['tenantId','createdBy','clientUid','workflowVersion','assignedTo','status','request','diagnosis','workDetail','result','finalTests','testReason','createdAt','updatedAt','visitAt','cancellationReason','lastActivityId','lastActivityType','updatedBy','links'])
+          && d.tenantId == tenant && d.createdBy == request.auth.uid && d.workflowVersion == 2
+          && (role == 'client' ? d.clientUid == request.auth.uid : validClient(tenant,d.clientUid))
+          && d.assignedTo == null && d.visitAt == null && d.cancellationReason == '' && d.status == 'Pendiente'
+          && validRequest(d.request)
+          && d.diagnosis == '' && d.workDetail == '' && d.result == '' && d.finalTests == '' && d.testReason == ''
+          && d.createdAt == request.time && d.updatedAt == request.time
+          && (linked ? catalogAudit(d,'created',role) : auditValid(d,'created',role));
+      }
+      allow create: if verified() && createTicketV2(request.resource.data);
       allow update: if verified() && (resource.data.get('workflowVersion', 1) == 2
-        ? v2Change(resource.data, request.resource.data)
+        ? (request.resource.data.get('lastActivityType','') == 'catalog'
+          ? catalogLinkChange(resource.data,request.resource.data) : v2Change(resource.data, request.resource.data))
         : (belongs(tenant) && request.resource.data.updatedAt == request.time
           && ((admin(tenant)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(workFields().concat(['assignedTo']))
@@ -262,7 +380,10 @@ service cloud.firestore {
           let parent = getAfter(path()).data;
           return parent.workflowVersion == 2 && parent.lastActivityId == eventId
             && parent.updatedAt == request.time
-            && (!exists(path()) || get(path()).data.get('lastActivityId','') != eventId);
+            && (!exists(path()) || get(path()).data.get('lastActivityId','') != eventId)
+            // Catalog validation is on the required event write, sharing the same atomic commit.
+            && (!request.resource.data.keys().hasAny(['links'])
+              || linksValid(tenant,parent.clientUid,request.resource.data.links));
         }
         allow create: if verified() && linked();
         allow update, delete: if false;

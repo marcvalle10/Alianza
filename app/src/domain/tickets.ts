@@ -1,3 +1,4 @@
+import type { CatalogLinks } from './catalog';
 export const roles = ['client', 'technician', 'admin'] as const;
 export type Role = typeof roles[number];
 export const roleNames: Record<Role, string> = { admin: 'Administrador', technician: 'Técnico', client: 'Cliente' };
@@ -18,7 +19,7 @@ export type RequestField = typeof requestFields[number][0];
 export type TicketRequest = Record<RequestField, string> & { priority: string; serviceType: string };
 export type Ticket = {
   id: string; tenantId: string; createdBy: string; assignedTo: string | null;
-  clientUid?: string | null; workflowVersion?: 2; visitAt?: { toDate(): Date } | null;
+  clientUid?: string | null; links?: CatalogLinks; workflowVersion?: 2; visitAt?: { toDate(): Date } | null;
   lastActivityId?: string; lastActivityType?: ActivityType; cancellationReason?: string; updatedBy?: string;
   status: TicketStatus; request: TicketRequest; diagnosis: string; workDetail: string;
   result: string; finalTests: string; testReason: string;
@@ -46,15 +47,15 @@ export function parseMembership(data: unknown): Membership | null {
     ? { tenantId: m.tenantId, role: m.role as Role, name: typeof m.name === 'string' ? m.name : '' } : null;
 }
 
-export type ActivityType = 'created' | 'assignment' | 'schedule' | 'status' | 'client' | 'edit';
+export type ActivityType = 'created' | 'assignment' | 'schedule' | 'status' | 'client' | 'edit' | 'catalog';
 export const activityLabels: Record<ActivityType, string> = {
   created: 'Solicitud registrada', assignment: 'Asignación actualizada', schedule: 'Visita actualizada',
-  status: 'Cambio de estado', client: 'Cliente responsable asignado', edit: 'Expediente actualizado',
+  status: 'Cambio de estado', client: 'Cliente responsable asignado', edit: 'Expediente actualizado', catalog: 'Vínculos de catálogo actualizados',
 };
 export type TicketActivity = {
   id: string; type: ActivityType; actorUid: string; actorRole: Role; at: Ticket['createdAt'];
   status: TicketStatus; assignedTo: string | null; clientUid: string | null;
-  visitAt: Ticket['visitAt']; cancellationReason: string;
+  visitAt: Ticket['visitAt']; cancellationReason: string; links?: CatalogLinks;
 };
 export const dashboardStatuses = ['Pendiente', 'En proceso', 'Concluido', 'Requiere seguimiento'] as const;
 export function statusGroup(status: TicketStatus): string {

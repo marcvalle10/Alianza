@@ -203,7 +203,7 @@ function createV2(db, id, actor, override = {}, role = 'client', clientUid = act
   batch.set(ref(db, id), t);
   batch.set(doc(ref(db, id), 'activity', 'created'), {
     type: 'created', actorUid: actor, actorRole: role, at: serverTimestamp(), status: t.status,
-    assignedTo: t.assignedTo, clientUid: t.clientUid, visitAt: t.visitAt, cancellationReason: t.cancellationReason
+    assignedTo: t.assignedTo, clientUid: t.clientUid, visitAt: t.visitAt, cancellationReason: t.cancellationReason, ...(t.links ? {links:t.links} : {})
   });
   return batch.commit();
 }
@@ -261,4 +261,91 @@ test('v2 administrative cancellation requires reason and linked audit event', as
   const prev = (await getDoc(ref(admin,id))).data();
   await assertFails(changeV2(admin,id,'admin','admin',prev,{status:'Cancelado',completedAt:null},'missing-reason'));
   await assertSucceeds(changeV2(admin,id,'admin','admin',prev,{status:'Cancelado',cancellationReason:'Solicitud duplicada',completedAt:null},'cancelled'));
+});
+
+const catRef=(db,kind,id,tenant='acme')=>doc(db,'tenants',tenant,kind,id);
+const catBase=(uid,name)=>({tenantId:'acme',clientUid:uid,name,createdAt:serverTimestamp(),updatedAt:serverTimestamp(),updatedBy:'admin'});
+const profile=(uid,name)=>({...catBase(uid,name),contact:'Contacto de prueba',email:'',phone:'',active:true});
+const site=(uid,name)=>({...catBase(uid,name),address:'Domicilio de prueba',department:'Área de prueba',contact:'',active:true});
+const asset=(uid,siteId,name)=>({...catBase(uid,name),siteId,brand:'Marca',model:'Modelo',serial:'Serie',location:'Laboratorio',notes:'',active:true});
+const project=(uid,siteId,leadUid,name)=>({...catBase(uid,name),siteId,description:'Proyecto de prueba',leadUid,status:'Planeado',startAt:null,dueAt:null});
+const linksA={siteId:'site-a',assetId:'asset-a',projectId:'project-a'};
+async function fixtureCatalog() {
+  const admin=auth('admin');
+  for(const [kind,id,data] of [
+    ['clients','client',profile('client','Cliente A')],['clients','client2',profile('client2','Cliente B')],
+    ['sites','site-a',site('client','Sucursal A')],['sites','site-b',site('client2','Sucursal B')],
+    ['assets','asset-a',asset('client','site-a','Equipo A')],['assets','asset-b',asset('client2','site-b','Equipo B')],
+    ['projects','project-a',project('client','site-a','tech','Proyecto A')],['projects','project-b',project('client2','site-b','tech2','Proyecto B')]
+  ]) await assertSucceeds(setDoc(catRef(admin,kind,id),data));
+}
+test('v1.2 administrators manage client profiles with active company membership and retain archival history',async()=>{
+  const admin=auth('admin'), client=auth('client');
+  await assertSucceeds(setDoc(catRef(admin,'clients','client'),profile('client','Cliente de prueba')));
+  await assertSucceeds(getDoc(catRef(client,'clients','client')));
+  await assertSucceeds(getDocs(query(collection(client,'tenants/acme/clients'),where('clientUid','==','client'))));
+  await assertFails(getDocs(collection(client,'tenants/acme/clients')));
+  await assertFails(getDoc(catRef(auth('client2'),'clients','client')));
+  await assertFails(getDoc(catRef(auth('outsider'),'clients','client')));
+  await assertFails(setDoc(catRef(admin,'clients','outsideTech'),profile('outsideTech','Otra empresa')));
+  await assertFails(updateDoc(catRef(client,'clients','client'),{name:'Actualizado',updatedAt:serverTimestamp(),updatedBy:'client'}));
+  await assertSucceeds(updateDoc(catRef(admin,'clients','client'),{active:false,updatedAt:serverTimestamp(),updatedBy:'admin'}));
+  await assertSucceeds(getDoc(catRef(client,'clients','client')));
+  await assertFails(deleteDoc(catRef(admin,'clients','client')));
+});
+test('v1.2 sites, assets and projects are scoped to their own client, site, tenant and assigned project lead',async()=>{
+  await fixtureCatalog();
+  const admin=auth('admin'), client=auth('client'), tech=auth('tech');
+  for (const [kind,id] of [['sites','site-a'],['assets','asset-a'],['projects','project-a']]) {
+    await assertSucceeds(getDoc(catRef(client,kind,id)));
+    await assertSucceeds(getDocs(query(collection(client,'tenants/acme/'+kind),where('clientUid','==','client'))));
+    await assertFails(getDoc(catRef(auth('client2'),kind,id)));
+    await assertFails(getDoc(catRef(auth('outsider'),kind,id)));
+    await assertFails(getDocs(collection(client,'tenants/acme/'+kind)));
+  }
+  await assertSucceeds(getDocs(query(collection(tech,'tenants/acme/projects'),where('leadUid','==','tech'))));
+  await assertFails(getDoc(catRef(tech,'projects','project-b')));
+  await assertFails(getDoc(catRef(tech,'assets','asset-a')));
+  await assertFails(getDoc(catRef(tech,'sites','site-a')));
+  await assertFails(getDoc(catRef(tech,'clients','client')));
+  await assertFails(setDoc(catRef(admin,'assets','bad'),asset('client','site-b','Inconsistente')));
+  await assertFails(setDoc(catRef(admin,'projects','bad'),project('client','site-a','outsideTech','Sin acceso')));
+  await assertFails(updateDoc(catRef(admin,'assets','asset-a'),{siteId:'site-b',updatedBy:'admin',updatedAt:serverTimestamp()}));
+  await assertFails(updateDoc(catRef(admin,'sites','site-a'),{clientUid:'client2',updatedBy:'admin',updatedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(catRef(admin,'projects','project-a'),{status:'En curso',updatedBy:'admin',updatedAt:serverTimestamp()}));
+});
+test('v1.2 new tickets may use valid catalog links; mismatched or inactive catalog links are rejected',async()=>{
+  await fixtureCatalog();
+  const admin=auth('admin'),client=auth('client');
+  await assertSucceeds(createV2(client,'linked','client',{links:linksA}));
+  await assertSucceeds(createV2(admin,'admin-linked','admin',{links:linksA},'admin','client'));
+  await assertFails(createV2(client,'bad','client',{links:{...linksA,assetId:'asset-b'}}));
+  await assertFails(createV2(client,'bad-project','client',{links:{...linksA,projectId:'project-b'}}));
+  await assertFails(createV2(client,'bad-site','client',{links:{...linksA,siteId:'site-b'}}));
+  await assertSucceeds(updateDoc(catRef(admin,'projects','project-a'),{status:'Finalizado',updatedAt:serverTimestamp(),updatedBy:'admin'}));
+  await assertFails(createV2(client,'closed-project','client',{links:linksA}));
+  await assertSucceeds(getDoc(ref(client,'linked')));
+});
+function catalogLinkBatch(db,id,actor,role,old,links,eventId) {
+  const batch=writeBatch(db);
+  batch.update(ref(db,id),{links,lastActivityId:eventId,lastActivityType:'catalog',updatedBy:actor,updatedAt:serverTimestamp()});
+  batch.set(doc(ref(db,id),'activity',eventId),{type:'catalog',actorUid:actor,actorRole:role,at:serverTimestamp(),status:old.status,assignedTo:old.assignedTo,clientUid:old.clientUid,visitAt:old.visitAt,cancellationReason:old.cancellationReason,links});
+  return batch.commit();
+}
+test('v1.2 existing open ticket can be linked by administration with an immutable audit entry',async()=>{
+  await fixtureCatalog();
+  const admin=auth('admin'),client=auth('client');
+  await assertSucceeds(createV2(client,'historical','client'));
+  const old=(await getDoc(ref(admin,'historical'))).data();
+  await assertSucceeds(catalogLinkBatch(admin,'historical','admin','admin',old,linksA,'catalog-a'));
+  const updated=(await getDoc(ref(client,'historical'))).data();
+  if(updated.links.projectId!=='project-a'||updated.request.description!==old.request.description)throw Error('Vinculación no conservó el expediente.');
+  await assertSucceeds(getDoc(doc(ref(client,'historical'),'activity','catalog-a')));
+  await assertFails(updateDoc(ref(admin,'historical'),{links:{siteId:null,assetId:null,projectId:null},updatedAt:serverTimestamp()}));
+  await assertFails(catalogLinkBatch(client,'historical','client','client',updated,{siteId:null,assetId:null,projectId:null},'client-change'));
+  await assertSucceeds(catalogLinkBatch(admin,'historical','admin','admin',updated,{siteId:null,assetId:null,projectId:null},'unlink'));
+  const now=(await getDoc(ref(admin,'historical'))).data();
+  await assertSucceeds(changeV2(admin,'historical','admin','admin',now,{status:'Cancelado',cancellationReason:'Solicitud duplicada',completedAt:null},'cancel'));
+  const closed=(await getDoc(ref(admin,'historical'))).data();
+  await assertFails(catalogLinkBatch(admin,'historical','admin','admin',closed,linksA,'closed'));
 });
