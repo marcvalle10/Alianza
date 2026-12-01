@@ -107,6 +107,8 @@ export function CatalogPanel() {
         {admin&&<Text style={ui.subtitle}>Líder: {leader||(p.leadUid?'Asignado':'Sin asignar')}</Text>}
         <Text style={ui.label}>{technician?'Avance de tus tickets visibles':'Avance de tickets vinculados'} · {loading?'…':progress.percent+'%'}</Text>
         <View style={{height:10,borderRadius:5,backgroundColor:'#dce5ed',overflow:'hidden'}}><View style={{width:`${progress.percent}%`,height:10,backgroundColor:'#2587ad'}}/></View>
+        {!technician&&<Button title="Cotizaciones del proyecto" secondary onPress={()=>router.push({pathname:'/commercial',params:{tab:'quotes',scopeType:'project',scopeId:p.id}})}/>}
+        {admin&&<Button title="Presupuesto y costos del proyecto" secondary onPress={()=>router.push({pathname:'/commercial',params:{tab:'budget',scopeType:'project',scopeId:p.id}})}/>}
         <Text style={ui.subtitle}>{progress.closed} concluidos de {progress.total} tickets no cancelados.</Text>
         {!technician&&projectOpen(p)&&catalog.clients.some(c=>c.id===p.clientUid&&c.active)&&catalog.sites.some(s=>s.id===p.siteId&&s.active)&&<Button title="Nuevo reporte para este proyecto" onPress={()=>router.push({pathname:'/tickets/new',params:{clientUid:p.clientUid,siteId:p.siteId,projectId:p.id}})}/>}
       </>;})()}

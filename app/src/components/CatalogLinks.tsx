@@ -5,6 +5,7 @@ import { Button, Input, ui } from './ui';
 import { emptyLinks, hasLinks, recordsFor, catalogRequestDefaults, type Catalog, type CatalogLinks } from '../domain/catalog';
 import { clientOwner, type Ticket, type TicketRequest } from '../domain/tickets';
 import { useCatalog } from '../services/use-catalog';
+import { useTicketCommercialLock } from '../services/commercial';
 import { updateTicketLinks } from '../services/tickets';
 import { useSession } from '../services/session';
 import { friendlyError } from '../services/firebase';
@@ -64,7 +65,8 @@ export function TicketCatalogPanel({ticket, editable}: {ticket:Ticket;editable:b
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
   useEffect(()=>{setOpen(false);setLinks(ticket.links||emptyLinks());setError('');setMessage('');},[ticket.id,ticket.tenantId]);
   const saved=ticket.links||emptyLinks();
-  const canEdit=editable&&membership?.role==='admin'&&ticket.workflowVersion===2&&Boolean(owner)&&!['Concluido','Cancelado','Pendiente de conformidad'].includes(ticket.status);
+  const commercialLocked=useTicketCommercialLock(ticket.id,membership?.role==='admin');
+  const canEdit=!commercialLocked&&editable&&membership?.role==='admin'&&ticket.workflowVersion===2&&Boolean(owner)&&!['Concluido','Cancelado','Pendiente de conformidad'].includes(ticket.status);
   async function save() {
     if(!membership||!user||!canEdit||busy)return;
     setBusy(true);setError('');setMessage('');
@@ -76,6 +78,7 @@ export function TicketCatalogPanel({ticket, editable}: {ticket:Ticket;editable:b
     <Text style={ui.label}>Vínculos del expediente</Text>
     {!hasLinks(saved) ? <Text style={ui.subtitle}>Este expediente no está vinculado a registros del catálogo.</Text> : labels.filter(([,id])=>id).map(([label,id,rows])=><View key={label}><Text style={ui.label}>{label}</Text><Text>{canBrowse ? rows.find(r=>r.id===id)?.name||'Registro vinculado' : 'Vinculado · consulta los datos del formato de servicio'}</Text></View>)}
     {saved.projectId && canBrowse && <Button title="Consultar proyecto vinculado" secondary onPress={()=>router.push({pathname:'/catalog',params:{kind:'projects',recordId:saved.projectId!}})}/>}
+    {commercialLocked&&<Text style={ui.notice}>Vínculos preservados: ya existen registros comerciales del ticket.</Text>}
     {canEdit && !open && <Button title="Editar vínculos" secondary onPress={()=>{setLinks(saved);setLinkVersion(ticket.updatedAt?.toDate().getTime()??null);setOpen(true);setError('');}}/>}
     {canEdit && open && <><LinkFields catalog={catalog} owner={owner} value={links} onChange={setLinks} disabled={busy}/><View style={ui.row}><Button title={busy?'Guardando…':'Guardar vínculos'} disabled={busy||JSON.stringify(links)===JSON.stringify(saved)} onPress={()=>void save()}/><Button title="Cancelar vínculos" secondary disabled={busy} onPress={()=>setOpen(false)}/></View></>}
     {catalogError && <Text style={ui.error}>{catalogError}</Text>}{error && <Text style={ui.error}>{error}</Text>}{message && <Text style={ui.notice}>{message}</Text>}

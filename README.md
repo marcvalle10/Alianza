@@ -107,3 +107,6 @@ La rama `codex/servicios-v1.1` utiliza un entorno aislado de forma predeterminad
 
 ## Desarrollo 1.2
 Consulta [la guía de la versión 1.2](docs/version-1.2.md) para los módulos de clientes, sucursales, equipos y proyectos, vínculos con expedientes, permisos y laboratorio ficticio. Mantener la entrega anterior sin cambios.
+
+## Desarrollo 1.3
+**Usar la guía vigente de la [versión 1.3](docs/version-1.3.md)** para el nuevo backend, inventario, cotizaciones y emuladores aislados en puertos 5002 / 5003 / 8082 / 9097 / 9197. Los pasos locales históricos de 1.1 y 1.2 corresponden a sus respectivas ramas. La web pública se conserva.

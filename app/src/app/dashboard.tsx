@@ -34,6 +34,7 @@ function DashboardContent() {
     <View style={ui.card}><Text style={ui.label}>Atención prioritaria</Text>{tickets?.filter(t => !isTerminal(t) && ['Urgente','Alta'].includes(t.request.priority)).slice(0,4).map(t => <View key={t.id}><Text style={ui.label}>{t.request.company} · {t.request.priority}</Text><Text style={ui.subtitle}>{t.request.equipment} · {t.status}</Text><Button title="Abrir expediente" secondary onPress={() => router.push({pathname:'/tickets/[id]',params:{id:t.id}})} /></View>)}{tickets && !tickets.some(t => !isTerminal(t) && ['Urgente','Alta'].includes(t.request.priority)) && <Text style={ui.subtitle}>No tienes servicios de alta prioridad abiertos.</Text>}</View>
     {error ? <Text style={ui.error}>{error}</Text> : null}
     <Button title={membership.role==='technician'?'Mis proyectos':'Clientes, sucursales, equipos y proyectos'} onPress={()=>router.push('/catalog')} />
+    <Button title={membership.role==='client'?'Mis cotizaciones':membership.role==='technician'?'Materiales e inventario':'Gestión comercial'} onPress={()=>router.push('/commercial')} />
     <Button title="Ver todos los servicios" onPress={() => router.push('/tickets')} />
     {membership.role !== 'technician' && <Button title="Nuevo reporte" onPress={() => router.push('/tickets/new')} />}
     {(canManageAccess || membership.role === 'admin') && <Button title="Usuarios y permisos" secondary onPress={() => router.push('/users')} />}

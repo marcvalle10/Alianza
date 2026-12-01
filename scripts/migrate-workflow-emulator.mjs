@@ -2,12 +2,12 @@ import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
 // This first version of the migration deliberately runs ONLY against loopback emulator.
-if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST || '')) {
-  throw new Error('Ejecuta únicamente con FIRESTORE_EMULATOR_HOST=127.0.0.1:8080.');
+if (process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:8082') {
+  throw new Error('Ejecuta únicamente con FIRESTORE_EMULATOR_HOST=127.0.0.1:8082.');
 }
 const mode = process.argv[2];
 if (!['--check','--apply'].includes(mode)) throw new Error('Usa --check o --apply.');
-initializeApp({projectId:'demo-alianza'});
+initializeApp({projectId:'demo-alianza-v13'});
 const db = getFirestore();
 const all = await db.collectionGroup('tickets').get();
 let pending = 0, unresolved = 0, migrated = 0;

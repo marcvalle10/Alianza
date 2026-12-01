@@ -22,6 +22,7 @@ jobs:
           cache-dependency-path: |
             app/package-lock.json
             package-lock.json
+            functions/package-lock.json
       - name: Conventional Commits
         env:
           COMMIT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -46,3 +47,7 @@ jobs:
       - name: Firestore and Storage security rules
         run: npm run test:rules
 
+      - run: npm ci --ignore-scripts
+        working-directory: functions
+      - name: Commercial transactions and authorization
+        run: npm run test:commercial

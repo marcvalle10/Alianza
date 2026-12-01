@@ -5,7 +5,7 @@ const {createServer} = require('node:http');
 const {chromium} = require('playwright');
 const {PDFDocument} = require('../app/node_modules/pdf-lib');
 const origin='http://127.0.0.1:8093';
-const root=path.resolve('app/dist');
+const root=path.resolve('app/dist-v13');
 // Requires a fresh local demo-alianza emulator with seed-emulators.mjs. External requests are aborted.
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.ico':'image/x-icon'};
 (async () => {

@@ -4,7 +4,7 @@ import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebas
 import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 
 let env;
-before(async () => { env = await initializeTestEnvironment({ projectId: 'demo-alianza', firestore: { rules: await readFile('firestore.rules', 'utf8') } }); });
+before(async () => { env = await initializeTestEnvironment({ projectId: 'demo-alianza-v13', firestore: { rules: await readFile('firestore.rules', 'utf8') } }); });
 after(async () => { await env?.cleanup(); });
 const auth = (uid, verified = true) => env.authenticatedContext(uid, { email: `${uid}@example.test`, email_verified: verified }).firestore();
 const ref = (db, id = 'one', tenant = 'acme') => doc(db, 'tenants', tenant, 'tickets', id);
@@ -348,4 +348,14 @@ test('v1.2 existing open ticket can be linked by administration with an immutabl
   await assertSucceeds(changeV2(admin,'historical','admin','admin',now,{status:'Cancelado',cancellationReason:'Solicitud duplicada',completedAt:null},'cancel'));
   const closed=(await getDoc(ref(admin,'historical'))).data();
   await assertFails(catalogLinkBatch(admin,'historical','admin','admin',closed,linksA,'closed'));
+});
+
+test('commercial lock preserves references of already-accounted tickets without blocking normal service work',async()=>{
+  await fixtureCatalog();
+  const admin=auth('admin'),client=auth('client');
+  await assertSucceeds(createV2(client,'accounted','client',{links:linksA}));
+  await env.withSecurityRulesDisabled(async ctx=>setDoc(doc(ctx.firestore(),'tenants/acme/commercialTicketLocks/accounted'),{updatedAt:serverTimestamp(),updatedBy:'admin'}));
+  const old=(await getDoc(ref(admin,'accounted'))).data();
+  await assertFails(catalogLinkBatch(admin,'accounted','admin','admin',old,{siteId:null,assetId:null,projectId:null},'remove-link'));
+  await assertSucceeds(changeV2(admin,'accounted','admin','admin',old,{assignedTo:'tech',status:'Asignado',completedAt:null},'normal-work'));
 });

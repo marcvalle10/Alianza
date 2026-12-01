@@ -270,6 +270,32 @@ service cloud.firestore {
             && (links.assetId == null || assetFor(tenant,uid,links.siteId,links.assetId))
             && (links.projectId == null || projectFor(tenant,uid,links.siteId,links.projectId))));
     }
+    // v1.3 commerce writes go exclusively through the authenticated callable function.
+    match /tenants/{tenant}/products/{id} {
+      allow read: if verified() && mine(tenant) in ['admin','technician'];
+      allow write: if false;
+    }
+    match /tenants/{tenant}/productCosts/{id} {
+      allow read: if admin(tenant);
+      allow write: if false;
+    }
+    match /tenants/{tenant}/stockMovements/{id} {
+      allow read: if admin(tenant);
+      allow write: if false;
+    }
+    match /tenants/{tenant}/expenses/{id} {
+      allow read: if admin(tenant);
+      allow write: if false;
+    }
+    match /tenants/{tenant}/quotes/{id} {
+      allow read: if verified() && (mine(tenant) == 'admin'
+        || (mine(tenant) == 'client' && resource.data.clientUid == request.auth.uid && resource.data.visibleToClient == true));
+      allow write: if false;
+    }
+    match /tenants/{tenant}/commercialTicketLocks/{id} {
+      allow get: if admin(tenant);
+      allow write: if false;
+    }
     function transition(old, next, isAdmin) {
       return old == next
         || (isAdmin && next == 'Cancelado' && !(old in ['Concluido', 'Cancelado']))
@@ -340,6 +366,7 @@ service cloud.firestore {
         return admin(tenant) && old.workflowVersion == 2 && old.clientUid != null
           && !(old.status in ['Concluido','Cancelado','Pendiente de conformidad']) && !signed()
           && next.updatedAt == request.time
+          && !existsAfter(/databases/$(database)/documents/tenants/$(tenant)/commercialTicketLocks/$(ticketId))
           && next.get('links',null) != old.get('links',null)
           && next.diff(old).affectedKeys().hasOnly(['links','updatedAt','updatedBy','lastActivityId','lastActivityType'])
           && catalogAudit(next,'catalog','admin');
@@ -387,6 +414,10 @@ service cloud.firestore {
         }
         allow create: if verified() && linked();
         allow update, delete: if false;
+      }
+      match /materials/{movementId} {
+        allow read: if reader(tenant,get(path()).data);
+        allow write: if false;
       }
       match /conformities/{party} {
         function parentTicket() { return get(path()).data; }

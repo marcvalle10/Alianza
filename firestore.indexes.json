@@ -1,7 +1,35 @@
 {
-  "indexes": [],
+  "indexes": [
+    {
+      "collectionGroup": "quotes",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "clientUid",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "visibleToClient",
+          "order": "ASCENDING"
+        }
+      ]
+    }
+  ],
   "fieldOverrides": [
-    { "collectionGroup": "tickets", "fieldPath": "details", "indexes": [] },
-    { "collectionGroup": "tickets", "fieldPath": "request.description", "indexes": [] }
+    {
+      "collectionGroup": "tickets",
+      "fieldPath": "details",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "tickets",
+      "fieldPath": "request.description",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "quotes",
+      "fieldPath": "lines",
+      "indexes": []
+    }
   ]
 }

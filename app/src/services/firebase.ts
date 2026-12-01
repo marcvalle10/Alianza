@@ -1,6 +1,7 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, initializeAuth, inMemoryPersistence, type Auth } from 'firebase/auth';
 import { connectFirestoreEmulator, initializeFirestore, memoryLocalCache, type Firestore } from 'firebase/firestore';
+import { connectFunctionsEmulator, getFunctions, type Functions } from 'firebase/functions';
 import { connectStorageEmulator, getStorage, type FirebaseStorage } from 'firebase/storage';
 
 // v1.1 is isolated by default. An explicit staging configuration must use a new Firebase project.
@@ -13,31 +14,33 @@ const config = {
   appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
 };
 const validStaging = environment === 'staging' && Object.values(config).every(Boolean)
-  && config.projectId !== 'alianza-a1bc3' && config.projectId !== 'demo-alianza'
+  && config.projectId !== 'alianza-a1bc3' && !config.projectId?.startsWith('demo-alianza')
   && config.projectId === process.env.EXPO_PUBLIC_EXPECTED_FIREBASE_PROJECT_ID
   && config.authDomain === `${config.projectId}.firebaseapp.com`
   && (!process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET || [`${config.projectId}.firebasestorage.app`, `${config.projectId}.appspot.com`].includes(process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET));
 export const firebaseConfigured = emulator || validStaging;
 export const usingEmulators = emulator;
-let services: { auth: Auth; db: Firestore; storage: FirebaseStorage | null } | undefined;
+let services: { auth: Auth; db: Firestore; storage: FirebaseStorage | null; functions: Functions } | undefined;
 
 // Lazy initialization: no Firebase instance until the user opens the connection.
 export function getFirebase() {
   if (services) return services;
   if (!firebaseConfigured) throw new Error('Firebase todavía no está configurado.');
-  const options = emulator ? { apiKey: 'demo-api-key', authDomain: 'demo-alianza.firebaseapp.com', projectId: 'demo-alianza', appId: 'demo-alianza' } : config;
+  const options = emulator ? { apiKey: 'demo-api-key', authDomain: 'demo-alianza-v13.firebaseapp.com', projectId: 'demo-alianza-v13', appId: 'demo-alianza-v13' } : config;
   const app = getApps().length ? getApp() : initializeApp(options);
   const auth = initializeAuth(app, { persistence: inMemoryPersistence });
   const db = initializeFirestore(app, { localCache: memoryLocalCache() });
-  const bucket = emulator ? 'demo-alianza.appspot.com' : process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET;
+  const bucket = emulator ? 'demo-alianza-v13.appspot.com' : process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET;
   const storage = bucket ? getStorage(app, `gs://${bucket}`) : null;
+  const functions = getFunctions(app,'us-central1');
   if (emulator) {
     const host = process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST || '127.0.0.1';
-    connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
-    connectFirestoreEmulator(db, host, 8080);
-    if (storage) connectStorageEmulator(storage, host, 9199);
+    connectAuthEmulator(auth, `http://${host}:9097`, { disableWarnings: true });
+    connectFirestoreEmulator(db, host, 8082);
+    connectFunctionsEmulator(functions,host,5003);
+    if (storage) connectStorageEmulator(storage, host, 9197);
   }
-  services = { auth, db, storage };
+  services = { auth, db, storage, functions };
   return services;
 }
 

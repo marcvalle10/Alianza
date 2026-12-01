@@ -172,6 +172,112 @@
       "startAt": "optional Firestore Timestamp (date entered as UTC midnight)",
       "dueAt": "optional Firestore Timestamp >= startAt when both exist",
       "progress": "not stored; derived from closed non-cancelled linked tickets accessible to viewer"
+    },
+    "tenants/{tenantId}/products/{productId}": {
+      "sku": "unique tenant SKU, immutable",
+      "name": "string <=120",
+      "description": "string <=500",
+      "kind": "material | service, immutable",
+      "unit": "pieza | metro | hora | servicio | lote | kg | litro, immutable",
+      "priceCents": "sale per unit MXN before tax, integer cents",
+      "stockMilli": "material stock in thousandths, nonnegative, controlled by transactions",
+      "active": "boolean; archived only if stock zero",
+      "revision": "integer optimistic version",
+      "policy": "admin/technician read; write only commercialCommand",
+      "brand": "optional string <=100"
+    },
+    "tenants/{tenantId}/productCosts/{productId}": {
+      "unitCostCents": "weighted average acquisition cost, cents",
+      "updatedAt": "server timestamp",
+      "policy": "administrator read, backend write"
+    },
+    "tenants/{tenantId}/stockMovements/{movementId}": {
+      "kind": "receipt | consume | return",
+      "productId": "product ID",
+      "sku": "snapshot",
+      "productName": "snapshot",
+      "unit": "snapshot",
+      "quantityMilli": "positive integer thousandths",
+      "unitCostCents": "cost snapshot",
+      "amountCents": "signed amount, returns negative",
+      "ticketId": "ticket or null",
+      "projectId": "project snapshot or null",
+      "actorUid": "verified actor",
+      "note": "<=300",
+      "originId": "optional reversed consume ID",
+      "createdAt": "server timestamp",
+      "policy": "admin read; immutable backend ledger"
+    },
+    "tenants/{tenantId}/tickets/{ticketId}/materials/{movementId}": {
+      "productId": "tenant product ID",
+      "sku": "snapshot",
+      "productName": "snapshot",
+      "unit": "snapshot",
+      "quantityMilli": "integer thousandths",
+      "kind": "consume | return",
+      "originId": "original movement or null",
+      "createdAt": "server timestamp",
+      "policy": "ticket readers only; no internal costs"
+    },
+    "tenants/{tenantId}/quotes/{quoteId}": {
+      "scopeType": "ticket | project",
+      "scopeId": "reference of same tenant",
+      "scopeName": "reference name snapshot",
+      "clientUid": "responsible client",
+      "clientLabel": "name snapshot",
+      "title": "<=120",
+      "notes": "<=1200",
+      "lines": "1-50 product snapshots including SKU, name, brand, description, unit, kind, quantityMilli, unitPriceCents, amountCents, productId",
+      "subtotalCents": "integer sum of server rounded line amounts",
+      "taxBps": "tax basis points, 1600=16%",
+      "taxCents": "integer round subtotal*taxBps/10000",
+      "totalCents": "subtotal+tax",
+      "currency": "MXN",
+      "status": "draft | sent | approved | rejected | canceled",
+      "visibleToClient": "true only after send; preserved for historical decisions",
+      "revision": "optimistic integer version",
+      "decisionUid / decisionName / decisionAt / decisionNote": "authenticated client decision, optional",
+      "policy": "admin or designated client after send; backend only; locked after send"
+    },
+    "tenants/{tenantId}/approvedQuoteScopes/{scopeType_scopeId}": {
+      "quoteId": "approved proposal ID",
+      "clientUid": "responsible client",
+      "approvedAt": "server timestamp",
+      "policy": "private backend; one approved base quote per scope"
+    },
+    "tenants/{tenantId}/expenses/{expenseId}": {
+      "ticketId": "open service ticket ID",
+      "projectId": "project snapshot or null",
+      "category": "labor | travel | other",
+      "amountCents": "positive expense or negative reversal, net MXN",
+      "kind": "expense | reversal",
+      "note": "<=300",
+      "originId": "original expense or null",
+      "createdAt": "server timestamp",
+      "actorUid": "admin UID",
+      "policy": "admin read; immutable backend ledger"
+    },
+    "tenants/{tenantId}/commercialOperations/{operationId}": {
+      "actorUid": "authenticated actor",
+      "fingerprint": "SHA-256 action and payload for idempotency",
+      "action": "operation name",
+      "result": "minimal operation result",
+      "createdAt": "server timestamp",
+      "policy": "backend only; retries reuse ID"
+    },
+    "tenants/{tenantId}/commercialTicketLocks/{ticketId}": {
+      "updatedAt": "server timestamp",
+      "updatedBy": "actor UID",
+      "policy": "backend private accounting association lock, admin get; no relinking after commercial operation"
+    },
+    "tenants/{tenantId}/commercialReversals/{kind_originId}": {
+      "reversalId": "new ledger entry",
+      "createdAt": "server timestamp",
+      "policy": "backend only, one complete reversal per original"
+    },
+    "tenants/{tenantId}/productSkus/{sku}": {
+      "productId": "unique product ID",
+      "policy": "backend only unique SKU"
     }
   },
   "notes": [

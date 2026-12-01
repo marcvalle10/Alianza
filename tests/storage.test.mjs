@@ -10,7 +10,7 @@ const asUser = (id, verified = true) => env.authenticatedContext(id, { email_ver
 const picture = new Uint8Array([255, 216, 255, 217]);
 
 before(async () => {
-  env = await initializeTestEnvironment({ projectId: 'demo-alianza',
+  env = await initializeTestEnvironment({ projectId: 'demo-alianza-v13',
     firestore: { rules: await readFile('firestore.rules', 'utf8') }, storage: { rules: await readFile('storage.rules', 'utf8') } });
   await env.withSecurityRulesDisabled(async ctx => {
     const db = ctx.firestore();
