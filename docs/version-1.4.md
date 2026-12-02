@@ -2,6 +2,8 @@
 
 La rama `codex/servicios-v1.4` actualiza dependencias y separa el laboratorio actual del de la 1.3. Incluye el catálogo, las existencias, las cotizaciones, la decisión del cliente, el consumo, los gastos y la exportación de cotizaciones en PDF. La aplicación sigue en Expo SDK 54.
 
+La rama `codex/publicacion-alianza` añade el modo `pilot` para compilar la web contra el proyecto `alianza-a1bc3`. La etiqueta `v1.0.0` identifica el código de la publicación anterior. El piloto usa cuentas y datos ficticios.
+
 ## Entorno local
 
 El proyecto ficticio de Firebase es `demo-alianza-v14`. Usa Node.js 22 y Java 21. Para iniciar el laboratorio desde la raíz del repositorio, ejecuta estos comandos en PowerShell.
@@ -55,7 +57,7 @@ Medición del 1 de diciembre de 2026 con npm audit.
 
 Para repetir la medición, ejecuta `npm audit --omit=dev --omit=optional` dentro de `functions`, `npm audit --omit=dev` dentro de `app` y `npm audit` en la raíz. El backend de la 1.3 se mide con `npm audit --omit=dev` porque su instalación incluye las dependencias opcionales. Cada cifra incluye rutas de dependencias afectadas. Los resultados cambian con el registro de avisos.
 
-Siguen abiertas alertas críticas en `protobufjs`, `proxy-addr` y `websocket-driver` del backend. El registro consultado no ofrecía versiones parcheadas compatibles. Usar esta versión con datos ficticios en los emuladores.
+Siguen abiertas alertas críticas en `protobufjs`, `proxy-addr` y `websocket-driver` del backend. El registro consultado no ofrecía versiones parcheadas compatibles. Usar datos ficticios en el laboratorio y en el piloto web.
 
 ## Verificación
 

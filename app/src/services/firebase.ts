@@ -4,7 +4,7 @@ import { connectFirestoreEmulator, initializeFirestore, memoryLocalCache, type F
 import { connectFunctionsEmulator, getFunctions, type Functions } from 'firebase/functions';
 import { connectStorageEmulator, getStorage, type FirebaseStorage } from 'firebase/storage';
 
-// The app uses an isolated emulator by default. Staging requires its own Firebase project.
+// The emulator is the default. Hosted builds must explicitly select their Firebase project.
 export const environment = process.env.EXPO_PUBLIC_ALIANZA_ENV || 'emulator';
 const emulator = environment === 'emulator' || process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATORS === 'true';
 const config = {
@@ -13,12 +13,16 @@ const config = {
   projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
   appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
 };
-const validStaging = environment === 'staging' && Object.values(config).every(Boolean)
-  && config.projectId !== 'alianza-a1bc3' && !config.projectId?.startsWith('demo-alianza')
+const pilotProjectId = 'alianza-a1bc3';
+const allowedCloudProject = environment === 'pilot'
+  ? config.projectId === pilotProjectId
+  : environment === 'staging' && config.projectId !== pilotProjectId;
+const validCloud = allowedCloudProject && Object.values(config).every(Boolean)
+  && !config.projectId?.startsWith('demo-alianza')
   && config.projectId === process.env.EXPO_PUBLIC_EXPECTED_FIREBASE_PROJECT_ID
   && config.authDomain === `${config.projectId}.firebaseapp.com`
   && (!process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET || [`${config.projectId}.firebasestorage.app`, `${config.projectId}.appspot.com`].includes(process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET));
-export const firebaseConfigured = emulator || validStaging;
+export const firebaseConfigured = emulator || validCloud;
 export const usingEmulators = emulator;
 let services: { auth: Auth; db: Firestore; storage: FirebaseStorage | null; functions: Functions } | undefined;
 
