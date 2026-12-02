@@ -11,7 +11,7 @@ import { getFirestore, connectFirestoreEmulator, doc, collection, query, where, 
 import { getFunctions, connectFunctionsEmulator, httpsCallable } from 'firebase/functions';
 const require=createRequire(import.meta.url);
 const {lineTotal,totals,averageCost}=require('../functions/money.cjs');
-const projectId='demo-alianza-v13', tenantId='empresa-demo';
+const projectId='demo-alianza-v14', tenantId='empresa-demo';
 let admin,tech,client,other,root,rootDb;
 const contexts=[];
 const path=(c,kind,id)=>doc(c.db,'tenants',tenantId,kind,id);
@@ -21,14 +21,14 @@ const forbidden=(promise)=>assert.rejects(promise,e=>String(e.code).includes('pe
 async function context(role,email){
   const app=initializeApp({projectId,apiKey:'demo-api-key',appId:role},role);
   contexts.push(app);
-  const auth=getAuth(app);connectAuthEmulator(auth,'http://127.0.0.1:9097',{disableWarnings:true});await signInWithEmailAndPassword(auth,email,'Demo-Alianza-2026!');
-  const db=getFirestore(app);connectFirestoreEmulator(db,'127.0.0.1',8082);
-  const functions=getFunctions(app,'us-central1');connectFunctionsEmulator(functions,'127.0.0.1',5003);
+  const auth=getAuth(app);connectAuthEmulator(auth,'http://127.0.0.1:9095',{disableWarnings:true});await signInWithEmailAndPassword(auth,email,'Demo-Alianza-2026!');
+  const db=getFirestore(app);connectFirestoreEmulator(db,'127.0.0.1',8084);
+  const functions=getFunctions(app,'us-central1');connectFunctionsEmulator(functions,'127.0.0.1',5005);
   return {db,command:httpsCallable(functions,'commercialCommand',{timeout:30000})};
 }
 before(async()=>{
   // This suite must never connect to a live project.
-  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8082'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9097')throw Error('Ejecuta la prueba solamente en emuladores v1.3.');
+  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8084'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9095')throw Error('Ejecuta la prueba solamente en emuladores v1.4.');
   execFileSync(process.execPath,['scripts/seed-emulators.mjs'],{stdio:'inherit'});
   execFileSync(process.execPath,['scripts/seed-catalog-emulator.mjs'],{stdio:'inherit'});
   root=adminApp({projectId},'fixture');rootDb=adminFirestore(root);

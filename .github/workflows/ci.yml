@@ -50,4 +50,6 @@ jobs:
       - run: npm ci --ignore-scripts
         working-directory: functions
       - name: Commercial transactions and authorization
+        env:
+          FUNCTIONS_DISCOVERY_TIMEOUT: '45'
         run: npm run test:commercial

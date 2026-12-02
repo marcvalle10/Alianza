@@ -11,4 +11,4 @@ output/
 private/
 service-account*.json
 
-dist-v13/
+dist-v*/

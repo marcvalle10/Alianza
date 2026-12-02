@@ -4,9 +4,9 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 // Fail closed: this fixture can never use production resources.
 for (const key of ['FIRESTORE_EMULATOR_HOST','FIREBASE_AUTH_EMULATOR_HOST']) {
-  if (process.env[key] !== (key === 'FIRESTORE_EMULATOR_HOST' ? '127.0.0.1:8082' : '127.0.0.1:9097')) throw new Error(`${key} debe apuntar explícitamente a 127.0.0.1:puerto.`);
+  if (process.env[key] !== (key === 'FIRESTORE_EMULATOR_HOST' ? '127.0.0.1:8084' : '127.0.0.1:9095')) throw new Error(`${key} debe apuntar explícitamente a 127.0.0.1:puerto.`);
 }
-initializeApp({ projectId: 'demo-alianza-v13' });
+initializeApp({ projectId: 'demo-alianza-v14' });
 const auth = getAuth(), db = getFirestore();
 const company = db.doc('tenants/empresa-demo');
 if (!(await company.get()).exists) await company.create({ name: 'Empresa de prueba', createdAt: FieldValue.serverTimestamp() });
