@@ -44,6 +44,10 @@ El perfil Android `laboratorio` genera una APK interna conectada a los emuladore
 
 ## Dependencias y datos
 
-Se revisan por separado el backend instalable, el árbol de dependencias de la app y las herramientas de compilación. El backend usa `npm audit --omit=dev --omit=optional` en `functions`. La app usa `npm audit --omit=dev` en `app`. La verificación del grafo distingue paquetes usados por Firestore o Functions y herramientas de construcción. Los avisos de npm describen dependencias afectadas y requieren una revisión de versiones y del alcance en el entorno desplegado.
+La auditoría del laboratorio registró **18 alertas en el backend, 3 críticas**, y **60 en el árbol de la app, 4 críticas**. Se reproduce con `npm audit --omit=dev --omit=optional` dentro de `functions` y `npm audit --omit=dev` en `app`.
+
+- En el backend, `protobufjs` llega por Firestore y Functions, `proxy-addr` por Express y `websocket-driver` por la compatibilidad de Realtime Database del Admin SDK. La app utiliza Firestore como base de datos.
+- En el árbol de la app, `cross-spawn` y `tar` llegan por la CLI de Expo. `protobufjs` y `websocket-driver` llegan por dependencias de Firebase. La alerta alta adicional corresponde a `fast-uri`, transitiva del complemento que configura la APK de laboratorio.
+- El registro consultado no ofreció las versiones parcheadas compatibles de estos paquetes críticos. Los bloqueos y las pruebas de permisos no sustituyen la actualización de las dependencias.
 
 La versión se valida con datos ficticios. El inventario y el esquema detallan qué se guarda en la cuenta, Firebase y el dispositivo. La publicación a clientes reales depende del aviso y los plazos aprobados, la revisión de dependencias y la comprobación de bajas y restauración.

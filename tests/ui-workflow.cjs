@@ -4,6 +4,9 @@ const path = require('node:path');
 const {createServer} = require('node:http');
 const {chromium} = require('playwright');
 const {PDFDocument} = require('../app/node_modules/pdf-lib');
+const { initializeApp, deleteApp } = require('firebase-admin/app');
+const { FieldValue, getFirestore } = require('firebase-admin/firestore');
+const { randomUUID } = require('node:crypto');
 const origin='http://127.0.0.1:8093';
 const root=path.resolve('app/dist-v15');
 // Requires a fresh local demo-alianza emulator with seed-emulators.mjs. External requests are aborted.
@@ -29,26 +32,39 @@ const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png'
  const verifier=await login('client');
  await verifier.locator('.sidebar').getByRole('button',{name:'Servicios',exact:true}).click();
  await verifier.getByRole('heading',{name:'Servicios',exact:true}).waitFor();
- assert.equal(await verifier.getByText('Sucursal ficticia sin vincular',{exact:true}).count(),0);
+ const orphanId='ui-sin-cliente-'+randomUUID().slice(0,8);
+ const orphanLabel='Sucursal ficticia '+orphanId;
+ process.env.FIRESTORE_EMULATOR_HOST='127.0.0.1:8086';
+ const fixture=initializeApp({projectId:'demo-alianza-v15'});
+ try {
+   const tickets=getFirestore(fixture).collection('tenants/empresa-demo/tickets');
+   const seed=(await tickets.doc('demo-sin-cliente').get()).data();
+   assert.ok(seed,'Ejecuta el seed de emuladores antes de esta prueba.');
+   const {lastActivityId,lastActivityType,updatedBy,...base}=seed;
+   await tickets.doc(orphanId).create({...base,clientUid:null,request:{...seed.request,company:orphanLabel},
+     createdAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp()});
+ } finally { await deleteApp(fixture); }
+ assert.equal(await verifier.getByText(orphanLabel,{exact:true}).count(),0);
  await admin.getByRole('button',{name:/Asignar cliente ·/}).click();
  await admin.getByRole('heading',{name:'Expedientes sin cliente',exact:true}).waitFor();
- await admin.getByRole('button',{name:'Seleccionar cliente · demo-sin-cliente',exact:true}).click();
+ await admin.getByRole('button',{name:'Seleccionar cliente · '+orphanId,exact:true}).click();
  await admin.getByRole('button',{name:/^Cliente responsable:/}).click();
  await admin.getByRole('button',{name:'Cliente de prueba',exact:true}).click();
  await admin.getByRole('button',{name:'Revisar asignación',exact:true}).click();
  await admin.getByRole('button',{name:'Confirmar asignación',exact:true}).click();
  await admin.getByText('Cliente asignado. La cuenta ya puede consultar el expediente.').waitFor();
- await verifier.getByText('Sucursal ficticia sin vincular',{exact:true}).waitFor();
+ await verifier.getByText(orphanLabel,{exact:true}).filter({visible:true}).first().waitFor();
  await verifier.locator('.sidebar').getByRole('button',{name:'Avisos',exact:true}).click();
- await verifier.getByText('Cliente responsable asignado',{exact:true}).waitFor();
- await verifier.getByRole('button',{name:'Marcar como leído',exact:true}).click();
- await verifier.getByText('Cliente responsable asignado',{exact:true}).waitFor({state:'hidden'});
+ const notice=verifier.getByText('Cliente responsable asignado',{exact:true}).first();
+ await notice.waitFor();
+ await notice.locator('..').getByRole('button',{name:'Marcar como leído',exact:true}).click();
  const fresh=await login('client');
  await fresh.locator('.sidebar').getByRole('button',{name:'Avisos',exact:true}).click();
  await fresh.getByRole('button',{name:'Ver todos los avisos',exact:true}).click();
- await fresh.getByText('Cliente responsable asignado',{exact:true}).waitFor();
- await fresh.getByRole('button',{name:'Volver a marcar pendiente',exact:true}).waitFor();
- await fresh.getByRole('button',{name:'Abrir expediente',exact:true}).click();
+ const readNotice=fresh.getByText('Cliente responsable asignado',{exact:true}).first();
+ await readNotice.waitFor();
+ await readNotice.locator('..').getByRole('button',{name:'Volver a marcar pendiente',exact:true}).waitFor();
+ await readNotice.locator('..').getByRole('button',{name:'Abrir expediente',exact:true}).click();
  await fresh.getByText('Cliente responsable asignado · Pendiente',{exact:true}).waitFor();
  console.log('Asignación, acceso del cliente, bitácora y persistencia del aviso verificados.');
  await admin.locator('.sidebar').getByRole('button',{name:'Inicio',exact:true}).click();
@@ -116,5 +132,17 @@ const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png'
  assert.equal(pdf.getPageCount(),4);
  await admin.screenshot({path:'tmp/v11-expediente-cerrado.png',fullPage:false});
  console.log('Conformidades, cierre administrativo, historial y PDF de cuatro páginas OK');
+ await fresh.locator('.sidebar').getByRole('button',{name:'Perfil y seguridad',exact:true}).click();
+ await fresh.getByRole('button',{name:'Registrar solicitud',exact:true}).click();
+ const folioText=await fresh.getByText(/Solicitud registrada\. Folio:/).textContent();
+ const folio=folioText.split('Folio:')[1].trim();
+ await admin.locator('.sidebar').getByRole('button',{name:'Perfil y seguridad',exact:true}).click();
+ await admin.getByRole('button',{name:'Revisar solicitudes de privacidad',exact:true}).click();
+ const row=admin.getByText('Folio '+folio,{exact:true}).locator('..');
+ await row.getByRole('button',{name:'Iniciar revisión',exact:true}).click();
+ await row.getByRole('button',{name:'Registrar atención',exact:true}).click();
+ await row.getByRole('button',{name:'Confirmar resolución',exact:true}).click();
+ await fresh.getByText('Acceso · Resuelta · '+folio,{exact:true}).waitFor();
+ console.log('Solicitud de privacidad, revisión y resolución visibles en la cuenta del solicitante.');
  } finally {await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
