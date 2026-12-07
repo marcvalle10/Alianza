@@ -131,5 +131,33 @@
     "Botón de asistencia futuro; completamente opcional.",
     "Sugerir organización del ticket. No enviar RFC, domicilio, contactos, firmas, fotos, precios, folio o tenantId al modelo. No modificar el formato original.",
     "F4; B3; R8. Proveedor, país y retención contractual pendientes; bloqueado hasta definirlos."
+  ],
+  [
+    "1.5 Avisos internos",
+    "Folio de expediente o cotización, tipo de evento y fecha de lectura",
+    "Generación automática; lectura voluntaria al marcar leído.",
+    "Conservar pendientes para la cuenta autorizada en su empresa.",
+    "Firebase Firestore, en el proyecto elegido para el entorno."
+  ],
+  [
+    "1.5 Solicitudes de privacidad",
+    "Folio, tipo de solicitud, estado y marcas de revisión del operador.",
+    "Solicitud voluntaria desde el perfil. Gestión por el responsable designado.",
+    "Dar seguimiento al trámite y documentar la resolución.",
+    "Firebase Firestore. Retención según procedimiento aprobado."
+  ],
+  [
+    "1.5 Borradores y fotos",
+    "Campos de reporte o trabajo en borrador y fotografías adicionales antes/después.",
+    "Guardado local opcional y carga opcional con confirmación.",
+    "Recuperar captura y documentar el servicio.",
+    "Borrador cifrado en el dispositivo hasta su caducidad; fotos en Storage con acceso por expediente."
+  ],
+  [
+    "1.5 Surtido",
+    "Identificador de cotización, materiales, cantidades, usuario y momento de reserva/consumo.",
+    "Se genera al aprobar cotización con material. Reserva por administración.",
+    "Evitar sobrecomprometer existencias y conservar trazabilidad.",
+    "Firebase Firestore; escrituras en Cloud Functions. Consultar retención comercial."
   ]
 ]

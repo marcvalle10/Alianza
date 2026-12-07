@@ -2,10 +2,10 @@ import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 
 // Fictitious catalog only; never connect this script to cloud Firestore.
-if (process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:8084') {
+if (process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:8086') {
   throw new Error('Configura FIRESTORE_EMULATOR_HOST en 127.0.0.1:puerto. Este catálogo solo es de demostración.');
 }
-initializeApp({ projectId: 'demo-alianza-v14' });
+initializeApp({ projectId: 'demo-alianza-v15' });
 const db=getFirestore(), tenantId='empresa-demo', clientUid='demo-client', leadUid='demo-tech', actor='demo-admin';
 const tenant=db.doc('tenants/'+tenantId);
 for(const uid of [clientUid,leadUid,actor]){

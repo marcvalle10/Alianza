@@ -30,5 +30,15 @@ service firebase.storage {
           || (slot == 'proposal' && request.resource.contentType == 'application/pdf'));
       allow list, delete: if false;
     }
+    match /tenants/{tenant}/tickets/{id}/evidence/{stage}/{prefix=**} {
+      allow list: if verified() && stage in ['before','after'] && reader(tenant,id);
+    }
+    match /tenants/{tenant}/tickets/{id}/evidence/{stage}/{photo} {
+      allow get: if verified() && stage in ['before','after'] && reader(tenant,id);
+      allow create, update: if verified() && stage in ['before','after']
+        && photo.matches('[a-zA-Z0-9_-]{1,100}') && editor(tenant,id)
+        && request.resource.size > 0 && request.resource.size <= 6 * 1024 * 1024
+        && request.resource.contentType in ['image/jpeg','image/png'];
+    }
   }
 }

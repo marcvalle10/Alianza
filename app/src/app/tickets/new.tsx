@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { Switch, Text, View } from 'react-native';
 import { Button, Collapsible, Input, Page, ui } from '../../components/ui';
-import { blankRequest, priorities, requestFields, serviceTypes, validateRequest } from '../../domain/tickets';
+import { blankRequest, priorities, requestFields, serviceTypes, validateRequest, type TicketRequest } from '../../domain/tickets';
 import { NewTicketLinks } from '../../components/CatalogLinks';
 import { type CatalogLinks, emptyLinks, fillEmptyFields } from '../../domain/catalog';
 import { friendlyError } from '../../services/firebase';
 import { useSession } from '../../services/session';
 import { watchCompanyUsers, type CompanyUser } from '../../services/users';
 import { createTicket, newTicketId } from '../../services/tickets';
+import { clearLocalDraft, readLocalDraft, saveLocalDraft } from '../../services/drafts';
+type Draft = { request: TicketRequest; links: CatalogLinks; clientUid: string; ticketId: string };
 export default function NewTicket() {
   const { user, membership } = useSession();
   const params=useLocalSearchParams<{clientUid?:string;siteId?:string;projectId?:string;assetId?:string}>();
@@ -24,8 +26,30 @@ export default function NewTicket() {
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [draftMessage, setDraftMessage] = useState('');
   const sending = useRef(false);
   const id = useRef<string | null>(null);
+  const draftScope = membership && user ? [membership.tenantId, user.uid, 'new-ticket'].join('.') : '';
+  async function local(action: 'save' | 'restore' | 'clear') {
+    if (!draftScope || busy || !membership) return;
+    setBusy(true); setError(''); setDraftMessage('');
+    try {
+      if (action === 'save') {
+        id.current ??= newTicketId(membership.tenantId);
+        await saveLocalDraft<Draft>(draftScope, { request, links, clientUid, ticketId:id.current });
+        setDraftMessage('Borrador guardado en este dispositivo.');
+      } else if (action === 'restore') {
+        const data = await readLocalDraft<Draft>(draftScope);
+        if (!data) { setDraftMessage('Sin borrador disponible.'); return; }
+        setRequest(data.request); setLinks(data.links); setClientUid(data.clientUid); id.current=data.ticketId; setAccepted(false);
+        setDraftMessage('Borrador recuperado. Revisa los datos antes de enviarlo.');
+      } else {
+        await clearLocalDraft(draftScope);
+        setDraftMessage('Borrador del dispositivo eliminado.');
+      }
+    } catch(e) { setError(friendlyError(e)); }
+    finally { setBusy(false); }
+  }
   async function save() {
     if (!membership || !user || !accepted || sending.current) return;
     const problem = validateRequest(request);
@@ -34,6 +58,7 @@ export default function NewTicket() {
     try {
       id.current ??= newTicketId(membership.tenantId);
       await createTicket(membership, user.uid, request, id.current, clientUid, links);
+      await clearLocalDraft(draftScope).catch(() => undefined);
       router.replace({ pathname: '/tickets/[id]', params: { id: id.current } });
     } catch (e) { setError(friendlyError(e)); }
     finally { sending.current = false; setBusy(false); }
@@ -48,6 +73,16 @@ export default function NewTicket() {
     <Text style={ui.label}>Tipo de atención</Text><View style={ui.row}>{serviceTypes.map(value => <Button key={value} title={value} disabled={busy} secondary={!request.serviceType.split('|').includes(value)} onPress={() => setRequest(r => ({ ...r, serviceType: r.serviceType.split('|').includes(value) ? r.serviceType.split('|').filter(v => v !== value).join('|') : [...r.serviceType.split('|').filter(Boolean), value].join('|') }))} />)}</View>
     <View style={ui.card}><Text>Al enviar, los campos de este reporte se guardarán en Firebase y serán visibles para el personal autorizado de tu empresa. No incluyas contraseñas ni datos sensibles.</Text><View style={ui.row}><Switch accessibilityLabel="Confirmo el envío de los datos de prueba" value={accepted} onValueChange={setAccepted} disabled={busy} /><Text>Confirmo el envío de estos datos de prueba.</Text></View></View>
     {error ? <Text style={ui.error}>{error}</Text> : null}
+    {draftScope && <View style={ui.card}>
+      <Text style={ui.label}>Borrador de este dispositivo</Text>
+      <Text style={ui.subtitle}>Guarda la captura para retomarla más tarde. El borrador se protege por cuenta y caduca en siete días.</Text>
+      <View style={ui.row}>
+        <Button title="Guardar borrador" secondary disabled={busy} onPress={() => void local('save')} />
+        <Button title="Recuperar borrador" secondary disabled={busy} onPress={() => void local('restore')} />
+        <Button title="Eliminar borrador local" secondary disabled={busy} onPress={() => void local('clear')} />
+      </View>
+      {draftMessage && <Text style={ui.notice}>{draftMessage}</Text>}
+    </View>}
     <Button title={busy ? 'Enviando…' : 'Enviar reporte'} disabled={!accepted || busy || (membership?.role === 'admin' && !clientUid)} onPress={() => { void save(); }} />
     <Button title="Volver" secondary disabled={busy} onPress={() => router.replace('/tickets')} />
   </Page>;

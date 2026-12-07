@@ -13,6 +13,7 @@ import { friendlyError } from '../../services/firebase';
 import { useSession } from '../../services/session';
 import { updateWork, watchTicket, type WorkUpdate } from '../../services/tickets';
 import { watchCompanyUsers, type CompanyUser } from '../../services/users';
+import { clearLocalDraft, readLocalDraft, saveLocalDraft } from '../../services/drafts';
 import { sections, type Field } from '../../ticket-schema';
 
 export default function TicketDetail() {
@@ -22,7 +23,7 @@ export default function TicketDetail() {
 
 function TicketDetailContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { membership } = useSession();
+  const { membership, user } = useSession();
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [assigned, setAssigned] = useState('');
@@ -37,6 +38,31 @@ function TicketDetailContent() {
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const draftScope = id && membership && user ? [membership.tenantId,user.uid,'work',id].join('.') : '';
+  type LocalWork = { values: Record<string,string>; assigned: string; clientUid: string; visit: string; reason: string; version: number | null };
+  async function localDraft(action: 'save' | 'restore' | 'clear') {
+    if (!draftScope || busy) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      if (action === 'save') {
+        await saveLocalDraft<LocalWork>(draftScope,{values,assigned,clientUid,visit,reason,version:version.current});
+        setMessage('Borrador guardado en este dispositivo.');
+      } else if (action === 'restore') {
+        const saved = await readLocalDraft<LocalWork>(draftScope);
+        if (!saved) { setMessage('Sin borrador disponible.'); return; }
+        if (saved.version !== (ticket?.updatedAt?.toDate().getTime() ?? null)) {
+          setError('El expediente cambió desde que guardaste el borrador. Vuelve a revisar la versión en Firebase.'); return;
+        }
+        setValues(saved.values); setAssigned(saved.assigned); setClientUid(saved.clientUid); setVisit(saved.visit); setReason(saved.reason);
+        draft.current = true; setDirty(true);
+        setMessage('Borrador recuperado. Revisa los cambios antes de enviarlos.');
+      } else {
+        await clearLocalDraft(draftScope);
+        setMessage('Borrador del dispositivo eliminado.');
+      }
+    } catch(e) { setError(friendlyError(e)); }
+    finally { setBusy(false); }
+  }
   const draft = useRef(false);
   const saving = useRef(false);
   const version = useRef<number | null>(null);
@@ -103,6 +129,7 @@ function TicketDetailContent() {
     try {
       const savedStatus = await updateWork(membership, ticket.id, work, version.current); setValues(current => ({ ...current, status: savedStatus }));
       draft.current = false; setDirty(false); setMessage('Cambios guardados en Firebase.');
+      if (draftScope) await clearLocalDraft(draftScope).catch(() => undefined);
     } catch (e) { setError(friendlyError(e)); }
     finally { saving.current = false; setBusy(false); }
   }
@@ -137,6 +164,11 @@ function TicketDetailContent() {
       {(error || conformityError) ? <Text accessibilityRole="alert" style={ui.error}>{error || conformityError}</Text> : null}
       {message ? <Text style={ui.notice}>{message}</Text> : null}
       {dirty && <Button title="Cargar versión guardada" secondary disabled={busy} onPress={() => load(ticket)} />}
+      {draftScope && canEdit && <View style={ui.row}>
+        <Button title="Guardar borrador de trabajo" secondary disabled={busy || !dirty} onPress={() => void localDraft('save')} />
+        <Button title="Recuperar borrador de trabajo" secondary disabled={busy} onPress={() => void localDraft('restore')} />
+        <Button title="Eliminar borrador local" secondary disabled={busy} onPress={() => void localDraft('clear')} />
+      </View>}
       <NativePdf ticket={ticket} entries={entries} disabled={dirty || busy || Boolean(conformityError)} />
     </>}
   </Page>;

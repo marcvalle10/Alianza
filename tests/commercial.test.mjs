@@ -11,7 +11,7 @@ import { getFirestore, connectFirestoreEmulator, doc, collection, query, where, 
 import { getFunctions, connectFunctionsEmulator, httpsCallable } from 'firebase/functions';
 const require=createRequire(import.meta.url);
 const {lineTotal,totals,averageCost}=require('../functions/money.cjs');
-const projectId='demo-alianza-v14', tenantId='empresa-demo';
+const projectId='demo-alianza-v15', tenantId='empresa-demo';
 let admin,tech,client,other,root,rootDb;
 const contexts=[];
 const path=(c,kind,id)=>doc(c.db,'tenants',tenantId,kind,id);
@@ -21,14 +21,14 @@ const forbidden=(promise)=>assert.rejects(promise,e=>String(e.code).includes('pe
 async function context(role,email){
   const app=initializeApp({projectId,apiKey:'demo-api-key',appId:role},role);
   contexts.push(app);
-  const auth=getAuth(app);connectAuthEmulator(auth,'http://127.0.0.1:9095',{disableWarnings:true});await signInWithEmailAndPassword(auth,email,'Demo-Alianza-2026!');
-  const db=getFirestore(app);connectFirestoreEmulator(db,'127.0.0.1',8084);
-  const functions=getFunctions(app,'us-central1');connectFunctionsEmulator(functions,'127.0.0.1',5005);
+  const auth=getAuth(app);connectAuthEmulator(auth,'http://127.0.0.1:9096',{disableWarnings:true});await signInWithEmailAndPassword(auth,email,'Demo-Alianza-2026!');
+  const db=getFirestore(app);connectFirestoreEmulator(db,'127.0.0.1',8086);
+  const functions=getFunctions(app,'us-central1');connectFunctionsEmulator(functions,'127.0.0.1',5007);
   return {db,command:httpsCallable(functions,'commercialCommand',{timeout:30000})};
 }
 before(async()=>{
   // This suite must never connect to a live project.
-  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8084'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9095')throw Error('Ejecuta la prueba solamente en emuladores v1.4.');
+  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8086'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9096')throw Error('Ejecuta la prueba solamente en emuladores v1.4.');
   execFileSync(process.execPath,['scripts/seed-emulators.mjs'],{stdio:'inherit'});
   execFileSync(process.execPath,['scripts/seed-catalog-emulator.mjs'],{stdio:'inherit'});
   root=adminApp({projectId},'fixture');rootDb=adminFirestore(root);
@@ -124,4 +124,34 @@ test('concurrent withdrawals do not oversell stock',async()=>{
   const results=await Promise.allSettled([call(tech,'consumeStock',{ticketId:ticket,productId:materialId,quantityMilli:11000,note:'Prueba concurrente A'}),call(tech,'consumeStock',{ticketId:ticket,productId:materialId,quantityMilli:11000,note:'Prueba concurrente B'})]);
   assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
   assert.equal((await read(admin,'products',materialId)).stockMilli,6000);
+});
+test('material approval creates a supply task and reservations preserve stock across services', async () => {
+  const productId=(await call(admin,'saveProduct',{sku:'RES-TST',name:'Reserva de prueba',kind:'material',unit:'pieza',priceCents:100,active:true})).id;
+  await call(admin,'receiveStock',{productId,quantityMilli:10000,unitCostCents:50});
+  const q=await call(admin,'saveQuote',{
+    scopeType:'ticket',scopeId:ticket,title:'Material reservado de prueba',taxBps:0,notes:'',
+    lines:[{productId,quantityMilli:8000,unitPriceCents:100}],
+  });
+  await call(admin,'sendQuote',{quoteId:q.id,expectedRevision:1});
+  const notice=await getDoc(doc(client.db,'tenants',tenantId,'inboxes','demo-client','notices','quote_'+q.id));
+  assert.ok(notice.exists());
+  await call(client,'decideQuote',{quoteId:q.id,expectedRevision:2,expectedTotalCents:q.totalCents,decision:'approved',confirm:true,note:''});
+  const supply=()=>read(admin,'stockSupplies',q.id);
+  assert.equal((await supply()).status,'pending');
+  await forbidden(call(tech,'reserveSupply',{quoteId:q.id}));
+  await forbidden(getDoc(path(client,'stockSupplies',q.id)));
+  await call(admin,'reserveSupply',{quoteId:q.id},'reserve-once');
+  await call(admin,'reserveSupply',{quoteId:q.id},'reserve-once');
+  assert.equal((await read(admin,'products',productId)).reservedMilli,8000);
+  await assert.rejects(call(admin,'consumeStock',{ticketId:'catalog-demo-pruebas',productId,quantityMilli:3000,note:''}),e=>e.code==='functions/failed-precondition');
+  const consumption=await call(tech,'consumeStock',{ticketId:ticket,productId,quantityMilli:6000,note:''});
+  assert.equal((await supply()).lines[0].usedMilli,6000);
+  const stock=await read(admin,'products',productId);
+  assert.equal(stock.stockMilli,4000); assert.equal(stock.reservedMilli,2000);
+  await call(admin,'returnStock',{movementId:consumption.id,note:'Devolución de control'});
+  assert.equal((await supply()).lines[0].usedMilli,0);
+  assert.equal((await read(admin,'products',productId)).reservedMilli,8000);
+  await call(admin,'releaseSupply',{quoteId:q.id});
+  assert.equal((await supply()).status,'released');
+  assert.equal((await read(admin,'products',productId)).reservedMilli,0);
 });

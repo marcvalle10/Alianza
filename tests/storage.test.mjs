@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import { doc, setDoc, updateDoc } from 'firebase/firestore';
-import { deleteObject, getBytes, ref, uploadBytes } from 'firebase/storage';
+import { deleteObject, getBytes, list, ref, uploadBytes } from 'firebase/storage';
 
 let env;
 const slot = (context, name = 'before', tenant = 'acme') => ref(context.storage(), `tenants/${tenant}/tickets/one/${name}`);
@@ -10,7 +10,7 @@ const asUser = (id, verified = true) => env.authenticatedContext(id, { email_ver
 const picture = new Uint8Array([255, 216, 255, 217]);
 
 before(async () => {
-  env = await initializeTestEnvironment({ projectId: 'demo-alianza-v14',
+  env = await initializeTestEnvironment({ projectId: 'demo-alianza-v15',
     firestore: { rules: await readFile('firestore.rules', 'utf8') }, storage: { rules: await readFile('storage.rules', 'utf8') } });
   await env.withSecurityRulesDisabled(async ctx => {
     const db = ctx.firestore();
@@ -70,4 +70,19 @@ test('designated client can read v2 evidence; files lock during conformity', asy
   await env.withSecurityRulesDisabled(async ctx => updateDoc(doc(ctx.firestore(), 'tenants/acme/tickets/one'), {status:'Pendiente de conformidad'}));
   await assertSucceeds(getBytes(slot(other)));
   await assertFails(uploadBytes(slot(tech),picture,{contentType:'image/jpeg'}));
+});
+
+test('multiple evidence photos stay private and stop accepting uploads when conformity begins', async () => {
+  const tech = asUser('tech'), client = asUser('other'), unrelated = asUser('client');
+  const photo = (ctx, id) => ref(ctx.storage(), 'tenants/acme/tickets/one/evidence/before/'+id);
+  const prefix = ctx => ref(ctx.storage(), 'tenants/acme/tickets/one/evidence/before');
+  await env.withSecurityRulesDisabled(ctx => updateDoc(doc(ctx.firestore(),'tenants/acme/tickets/one'),{status:'En proceso'}));
+  for (const id of ['first','second']) await assertSucceeds(uploadBytes(photo(tech,id),picture,{contentType:'image/jpeg'}));
+  await assertSucceeds(getBytes(photo(client,'first')));
+  await assertFails(getBytes(photo(unrelated,'first')));
+  await assertFails(list(prefix(unrelated),{maxResults:10}));
+  await assertSucceeds(list(prefix(client),{maxResults:10}));
+  await assertFails(uploadBytes(photo(client,'third'),picture,{contentType:'image/jpeg'}));
+  await env.withSecurityRulesDisabled(ctx => updateDoc(doc(ctx.firestore(),'tenants/acme/tickets/one'),{status:'Pendiente de conformidad'}));
+  await assertFails(uploadBytes(photo(tech,'third'),picture,{contentType:'image/jpeg'}));
 });

@@ -2,9 +2,9 @@
   "name": "alianza-tooling",
   "private": true,
   "scripts": {
-    "test:rules": "firebase emulators:exec --project demo-alianza-v14 --only firestore,storage \"node --test --test-concurrency=1 tests/firestore.test.mjs tests/storage.test.mjs\"",
-    "emulators": "firebase emulators:start --project demo-alianza-v14 --only auth,firestore,storage,functions",
-    "test:commercial": "firebase emulators:exec --project demo-alianza-v14 --only auth,firestore,functions \"node --test --test-concurrency=1 tests/commercial.test.mjs\""
+    "test:rules": "firebase emulators:exec --project demo-alianza-v15 --only firestore,storage \"node --test --test-concurrency=1 tests/firestore.test.mjs tests/storage.test.mjs\"",
+    "emulators": "firebase emulators:start --project demo-alianza-v15 --only auth,firestore,storage,functions",
+    "test:commercial": "firebase emulators:exec --project demo-alianza-v15 --only auth,firestore,functions \"node --test --test-concurrency=1 tests/commercial.test.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "5.0.2",

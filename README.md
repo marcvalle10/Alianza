@@ -114,3 +114,7 @@ La [guía de la versión 1.3](docs/version-1.3.md) describe el inventario, las c
 ## Desarrollo 1.4
 
 La [guía de la versión 1.4](docs/version-1.4.md) explica cómo abrir el laboratorio actual, repetir la auditoría de dependencias y probar el flujo comercial.
+
+## Desarrollo 1.5
+
+La [guía de la versión 1.5](docs/version-1.5.md) incluye la bandeja de asignación, los avisos persistentes, la revisión de privacidad, la captura en Android y el surtido de materiales.

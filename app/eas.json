@@ -4,6 +4,15 @@
       "distribution": "internal",
       "environment": "preview",
       "android": { "buildType": "apk" }
+    },
+    "laboratorio": {
+      "extends": "preview",
+      "node": "22.23.5",
+      "env": {
+        "ALIANZA_ANDROID_LAB": "1",
+        "EXPO_PUBLIC_ALIANZA_ENV": "emulator",
+        "EXPO_PUBLIC_FIREBASE_EMULATOR_HOST": "10.0.2.2"
+      }
     }
   }
 }

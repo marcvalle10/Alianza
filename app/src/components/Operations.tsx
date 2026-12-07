@@ -6,6 +6,7 @@ import { activityLabels, roleNames, upcomingVisits, type Ticket, type TicketActi
 import { watchActivity, watchTickets } from '../services/tickets';
 import { useSession } from '../services/session';
 import { friendlyError } from '../services/firebase';
+import { useNotices } from '../services/notices';
 
 export function useActivity(ticket: Ticket | null) {
   const [entries, setEntries] = useState<TicketActivity[]>([]);
@@ -46,27 +47,47 @@ export function useOperations() {
 }
 export function OperationsPanel({ screen }: { screen: 'agenda' | 'notifications' }) {
   const { items, error, loading } = useOperations();
-  const [dismissed, setDismissed] = useState<string[]>([]);
+  const { items: notices, error: noticeError, toggle } = useNotices(screen === 'notifications');
+  const [unreadOnly, setUnreadOnly] = useState(true);
   const now = Date.now();
   const visits = upcomingVisits(items);
-  const list = screen === 'agenda' ? visits : items.filter(t => t.lastActivityId && t.lastActivityType && t.lastActivityType !== 'edit')
-    .sort((a,b) => (b.updatedAt?.toDate().getTime() ?? 0) - (a.updatedAt?.toDate().getTime() ?? 0));
-  const reminders = items.filter(t => (['Requiere seguimiento','Pendiente de conformidad'].includes(t.status) || (t.visitAt && t.visitAt.toDate().getTime() <= now + 48 * 60 * 60 * 1000)) && !['Concluido','Cancelado'].includes(t.status));
-  const filtered = list.filter(t => !dismissed.includes(t.lastActivityId ?? t.id));
+  const reminders = items.filter(t => (['Requiere seguimiento','Pendiente de conformidad'].includes(t.status)
+    || (t.visitAt && t.visitAt.toDate().getTime() <= now + 48 * 60 * 60 * 1000)) && !['Concluido','Cancelado'].includes(t.status));
+  const visible = notices.filter(n => (!unreadOnly || !n.readAt) && (n.type === 'quote' || items.some(t => t.id === n.ticketId)));
+  const open = (id: string) => router.push({pathname:'/tickets/[id]',params:{id}});
   return <View style={{ gap: 14 }}>
-    <Text style={ui.subtitle}>{screen === 'agenda' ? 'Visitas programadas de tus servicios autorizados, ordenadas por fecha y hora local.' : 'Avisos dentro de la aplicación: asignaciones, estado y visitas. No se envían avisos al dispositivo cuando la app está cerrada.'}</Text>
-    {screen === 'notifications' && <Text style={ui.notice}>Los avisos muestran el último cambio relevante de cada expediente. Puedes ocultarlos durante esta visita.</Text>}
-    {screen === 'notifications' && reminders.length > 0 && <View style={ui.card}><Text style={ui.label}>Seguimientos y próximas visitas</Text>{reminders.map(t => <View key={t.id} style={{gap:6}}><Text>{t.request.company} · {t.status}</Text>{t.visitAt && <Text style={ui.subtitle}>{t.visitAt.toDate().toLocaleString('es-MX')}</Text>}<Button title="Consultar seguimiento" secondary onPress={() => router.push({pathname:'/tickets/[id]',params:{id:t.id}})} /></View>)}</View>}
-    {error && <Text style={ui.error}>{error}</Text>}
+    {(error || noticeError) && <Text style={ui.error}>{error || noticeError}</Text>}
     {loading && <Text>Cargando…</Text>}
-    {!loading && !filtered.length && <View style={ui.card}><Text style={ui.label}>{screen === 'agenda' ? 'Sin visitas programadas' : 'Sin avisos pendientes'}</Text></View>}
-    {filtered.map(t => <View style={ui.card} key={t.id}>
-      <Text style={ui.label}>{screen === 'agenda' ? (t.visitAt!.toDate().getTime() < now ? 'Visita vencida' : 'Visita programada') : activityLabels[t.lastActivityType!]}</Text>
-      <Text style={{ fontSize: 18, color: '#17394f', fontWeight: '700' }}>{t.request.company}</Text>
-      <Text>{t.request.equipment} · {t.status}</Text>
-      <Text style={ui.subtitle}>{screen === 'agenda' ? t.visitAt!.toDate().toLocaleString('es-MX') : t.updatedAt?.toDate().toLocaleString('es-MX')}</Text>
-      <View style={ui.row}><Button title="Abrir expediente" onPress={() => router.push({ pathname: '/tickets/[id]', params: { id: t.id } })} />
-        {screen === 'notifications' && <Button title="Ocultar" secondary onPress={() => setDismissed(d => [...d, t.lastActivityId ?? t.id])} />}</View>
-    </View>)}
+    {screen === 'agenda' ? <>
+      {!loading && !visits.length && <Text style={ui.subtitle}>Sin visitas programadas.</Text>}
+      {visits.map(t => <View style={ui.card} key={t.id}>
+        <Text style={ui.label}>{t.visitAt!.toDate().getTime() < now ? 'Visita vencida' : 'Visita programada'}</Text>
+        <Text>{t.request.company} · {t.request.equipment}</Text>
+        <Text style={ui.subtitle}>{t.visitAt!.toDate().toLocaleString('es-MX')}</Text>
+        <Button title="Abrir expediente" secondary onPress={() => open(t.id)} />
+      </View>)}
+    </> : <>
+      {reminders.length > 0 && <View style={ui.card}>
+        <Text style={ui.label}>Seguimientos y próximas visitas</Text>
+        {reminders.map(t => <View key={t.id} style={{gap:6}}>
+          <Text>{t.request.company} · {t.status}</Text>
+          {t.visitAt && <Text style={ui.subtitle}>{t.visitAt.toDate().toLocaleString('es-MX')}</Text>}
+          <Button title="Consultar seguimiento" secondary onPress={() => open(t.id)} />
+        </View>)}
+      </View>}
+      <Button title={unreadOnly ? 'Ver todos los avisos' : 'Ver solo pendientes'} secondary onPress={() => setUnreadOnly(v => !v)} />
+      {!loading && !visible.length && <Text>Sin avisos en esta vista.</Text>}
+      {visible.map(n => <View key={n.id} style={ui.card}>
+        <Text style={ui.label}>{n.type === 'quote' ? 'Cotización pendiente de revisión' : activityLabels[n.type]}</Text>
+        <Text style={ui.subtitle}>{n.createdAt?.toDate().toLocaleString('es-MX')} · {n.readAt ? 'Leído' : 'Pendiente'}</Text>
+        <View style={ui.row}>
+          <Button title={n.type === 'quote' ? 'Abrir cotización' : 'Abrir expediente'} onPress={() => {
+            if (n.type === 'quote') router.push({pathname:'/commercial',params:{tab:'quotes',scopeType:n.scopeType,scopeId:n.scopeId}});
+            else open(n.ticketId);
+          }} />
+          <Button title={n.readAt ? 'Volver a marcar pendiente' : 'Marcar como leído'} secondary onPress={() => void toggle(n)} />
+        </View>
+      </View>)}
+    </>}
   </View>;
 }

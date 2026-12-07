@@ -35,6 +35,28 @@ export async function createTicket(member: Membership, uid: string, request: Tic
   await batch.commit();
 }
 export function newTicketId(tenantId: string) { return doc(tickets(tenantId)).id; }
+
+export async function assignMissingClient(member: Membership, id: string, clientUid: string, expectedVersion: number | null) {
+  const { db, auth } = getFirebase();
+  const uid = auth.currentUser?.uid;
+  if (!uid || member.role !== 'admin') throw new Error('Solo administración puede asignar al cliente.');
+  const ref = doc(tickets(member.tenantId), id);
+  const event = doc(collection(ref, 'activity'));
+  await runTransaction(db, async tx => {
+    const current = await tx.get(ref);
+    const ticket = current.data() as Ticket | undefined;
+    if (!ticket || (ticket.updatedAt?.toDate().getTime() ?? null) !== expectedVersion || ticket.clientUid !== null) {
+      throw Object.assign(new Error('El expediente cambió.'), { code: 'record-conflict' });
+    }
+    tx.update(ref, {
+      clientUid, updatedAt: serverTimestamp(), updatedBy: uid, lastActivityType: 'client', lastActivityId: event.id,
+    });
+    tx.set(event, {
+      type: 'client', actorUid: uid, actorRole: 'admin', at: serverTimestamp(), status: ticket.status,
+      clientUid, assignedTo: ticket.assignedTo, visitAt: ticket.visitAt ?? null, cancellationReason: ticket.cancellationReason ?? '',
+    });
+  });
+}
 export type WorkUpdate = Pick<Ticket, 'diagnosis' | 'workDetail' | 'result' | 'finalTests' | 'testReason'> & {
   status: TicketStatus; assignedTo?: string | null; clientUid?: string | null; visitAt?: Date | null; cancellationReason?: string; details?: Record<string, string>
 };

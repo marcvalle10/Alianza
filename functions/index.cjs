@@ -1,4 +1,5 @@
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { onDocumentCreated } = require('firebase-functions/v2/firestore');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { createHash } = require('node:crypto');
@@ -7,6 +8,37 @@ const { MAX_MILLI, MAX_CENTS, MAX_LINES, safeInt, totals, lineTotal, averageCost
 initializeApp();
 const db = getFirestore();
 const serverTime = () => FieldValue.serverTimestamp();
+const noticeRef = (tenant, uid, key) => tenant.collection('inboxes').doc(uid).collection('notices').doc(key);
+
+exports.publishTicketNotice = onDocumentCreated({
+  document: 'tenants/{tenantId}/tickets/{ticketId}/activity/{eventId}',
+  region: 'us-central1',
+  maxInstances: 5,
+  retry: true,
+}, async event => {
+  const entry = event.data?.data();
+  if (!entry || !['assignment', 'schedule', 'status', 'client'].includes(entry.type)) return;
+  const { tenantId, ticketId, eventId } = event.params;
+  const tenant = db.collection('tenants').doc(tenantId);
+  await db.runTransaction(async tx => {
+    const ticket = (await tx.get(tenant.collection('tickets').doc(ticketId))).data();
+    if (!ticket) return;
+    const recipients = new Set([entry.clientUid, entry.assignedTo, ticket.createdBy]);
+    const pending = [];
+    for (const uid of recipients) {
+      if (!uid || uid === entry.actorUid) continue;
+      const member = await membership(tx, tenant, uid);
+      const allowed = member?.role === 'admin' || (member?.role === 'client' && ticket.clientUid === uid)
+        || (member?.role === 'technician' && ticket.assignedTo === uid);
+      if (!allowed) continue;
+      const ref = noticeRef(tenant, uid, 'ticket_' + ticketId + '_' + eventId);
+      if (!(await tx.get(ref)).exists) pending.push(ref);
+    }
+    for (const ref of pending) tx.create(ref, {
+      type: entry.type, ticketId, createdAt: entry.at, readAt: null,
+    });
+  });
+});
 const fail=(code,message)=>{throw new HttpsError(code,message);};
 function object(value,label='Datos'){
   if (!value || typeof value!=='object'||Array.isArray(value)) fail('invalid-argument',label+' inválidos.');
@@ -80,7 +112,76 @@ function movementRow(p,productId,qty,cost,kind,actor,ticketId,projectId,note,amo
 function appendUsage(tx,ticketRef,opId,m,originId=null){
   tx.create(ticketRef.collection('materials').doc(opId),{productId:m.productId,sku:m.sku,productName:m.productName,unit:m.unit,quantityMilli:m.quantityMilli,kind:m.kind,createdAt:serverTime(),originId});
 }
+function supplyLines(quote) {
+  const lines = new Map();
+  for (const item of quote.lines) {
+    if (item.kind !== 'material') continue;
+    const previous = lines.get(item.productId);
+    const quantityMilli = int((previous?.quantityMilli ?? 0) + item.quantityMilli,1,MAX_MILLI,'Cantidad de surtido');
+    lines.set(item.productId, { productId:item.productId, name:item.name, unit:item.unit, quantityMilli, usedMilli:0 });
+  }
+  return [...lines.values()];
+}
+const supplyRef = (tenant, quoteId) => tenant.collection('stockSupplies').doc(quoteId);
+function createSupply(tx, tenant, quoteId, quote, actor) {
+  const lines = supplyLines(quote);
+  if (!lines.length) return false;
+  tx.create(supplyRef(tenant,quoteId), {
+    quoteId, title:quote.title, scopeType:quote.scopeType, scopeId:quote.scopeId, lines,
+    status:'pending', createdAt:serverTime(), updatedAt:serverTime(), updatedBy:actor,
+  });
+  return true;
+}
+async function manageSupply(tx, tenant, actor, action, payload) {
+  const quoteId = id(payload.quoteId,'Cotización');
+  const quote = snapshot(await tx.get(tenant.collection('quotes').doc(quoteId)),'Cotización');
+  if (quote.status !== 'approved') fail('failed-precondition','La cotización debe estar aprobada.');
+  const ref = supplyRef(tenant,quoteId), current = await tx.get(ref);
+  if (action === 'prepareSupply') {
+    if (current.exists) fail('already-exists','Ya hay una tarea de surtido.');
+    if (!createSupply(tx,tenant,quoteId,quote,actor)) fail('failed-precondition','La cotización no incluye materiales.');
+    return { id:quoteId };
+  }
+  const supply = snapshot(current,'Surtido');
+  const reserving = action === 'reserveSupply';
+  if (reserving && supply.status !== 'pending' || !reserving && supply.status !== 'reserved') {
+    fail('failed-precondition','El surtido cambió de estado.');
+  }
+  if (reserving) await scopeFor(tx,tenant,quote.scopeType,quote.scopeId);
+  const positions = [];
+  for (const line of supply.lines) {
+    const productRef = tenant.collection('products').doc(line.productId);
+    const product = snapshot(await tx.get(productRef),'Material');
+    const reserved = product.reservedMilli ?? 0;
+    const difference = line.quantityMilli - line.usedMilli;
+    const next = reserved + (reserving ? difference : -difference);
+    if (next < 0 || next > product.stockMilli || (reserving && !product.active)) {
+      fail('failed-precondition','Existencia disponible insuficiente para '+line.name+'.');
+    }
+    positions.push({productRef, next, revision:product.revision+1});
+  }
+  for (const {productRef,next,revision:rev} of positions) {
+    tx.update(productRef,{reservedMilli:next,revision:rev,updatedAt:serverTime(),updatedBy:actor});
+  }
+  tx.update(ref,{status:reserving?'reserved':'released',updatedAt:serverTime(),updatedBy:actor});
+  return { id:quoteId };
+}
+async function findReservation(tx, tenant, context, productId) {
+  for (const scope of ['ticket_'+context.ref.id, ...(context.projectId ? ['project_'+context.projectId] : [])]) {
+    const lock = await tx.get(tenant.collection('approvedQuoteScopes').doc(scope));
+    if (!lock.exists) continue;
+    const ref = supplyRef(tenant,lock.data().quoteId);
+    const data = (await tx.get(ref)).data();
+    const line = data?.lines.find(row => row.productId === productId);
+    if (data?.status === 'reserved' && line && line.quantityMilli > line.usedMilli) return { ref, data, line };
+  }
+  return null;
+}
 async function execute(tx,tenant,actor,role,actorName,opId,action,p){
+  if (['prepareSupply','reserveSupply','releaseSupply'].includes(action)) {
+    requireRole(role,['admin']);
+    return manageSupply(tx,tenant,actor,action,p);
+  }
   if(action==='saveProduct'){
     requireRole(role,['admin']);
     const sku=text(p.sku,50,'SKU',true).toUpperCase();
@@ -127,6 +228,21 @@ async function execute(tx,tenant,actor,role,actorName,opId,action,p){
     validateUnits(item,quantityMilli);
     const context=receiving?null:await ticketFor(tx,tenant,returning?origin.ticketId:p.ticketId,actor,role);
     const stock=int(item.stockMilli,0,MAX_MILLI,'Existencias');
+    const reserved=int(item.reservedMilli??0,0,stock,'Existencias reservadas');
+    let supply = null, allocated = 0;
+    if (returning && origin.supplyId) {
+      const ref = supplyRef(tenant,origin.supplyId);
+      const data = (await tx.get(ref)).data();
+      const line = data?.lines.find(row => row.productId === productId);
+      if (data?.status === 'reserved' && line) {
+        supply = {ref,data,line};
+        allocated = -int(origin.reservedQuantityMilli,0,line.usedMilli,'Cantidad a devolver a reserva');
+      }
+    } else if (!receiving && !returning) {
+      supply = await findReservation(tx,tenant,context,productId);
+      if (supply) allocated = Math.min(quantityMilli,supply.line.quantityMilli-supply.line.usedMilli);
+      if (stock-reserved+allocated<quantityMilli) fail('failed-precondition','Existencias disponibles insuficientes.');
+    }
     const note=text(p.note||'',300,'Observación',returning);
     let unitCostCents,amountCents,nextStock,newCost=costDoc.unitCostCents,kind;
     if(receiving){kind='receipt';unitCostCents=int(p.unitCostCents,0,MAX_CENTS,'Costo unitario');nextStock=stock+quantityMilli;newCost=averageCost(stock,costDoc.unitCostCents,quantityMilli,unitCostCents);amountCents=lineTotal(quantityMilli,unitCostCents);}
@@ -135,7 +251,13 @@ async function execute(tx,tenant,actor,role,actorName,opId,action,p){
     int(nextStock,0,MAX_MILLI,'Existencias resultantes');
     const row=movementRow(item,productId,quantityMilli,unitCostCents,kind,actor,context?.ref.id,returning?origin.projectId:context?.projectId,note,amountCents);
     if(returning)row.originId=originId;
-    tx.update(productRef,{stockMilli:nextStock,revision:item.revision+1,updatedAt:serverTime(),updatedBy:actor});
+    if (supply && allocated) {
+      const lines=supply.data.lines.map(line=>line.productId===productId?{...line,usedMilli:line.usedMilli+allocated}:line);
+      tx.update(supply.ref,{lines,updatedAt:serverTime(),updatedBy:actor});
+      row.supplyId=supply.ref.id;
+      row.reservedQuantityMilli=Math.abs(allocated);
+    }
+    tx.update(productRef,{stockMilli:nextStock,reservedMilli:reserved-allocated,revision:item.revision+1,updatedAt:serverTime(),updatedBy:actor});
     if(receiving||returning)tx.update(costRef,{unitCostCents:newCost,updatedAt:serverTime()});
     tx.create(tenant.collection('stockMovements').doc(opId),row);
     if(context){appendUsage(tx,context.ref,opId,row,originId);lockTicket(tx,tenant,context.ref.id,actor);}
@@ -179,6 +301,9 @@ async function execute(tx,tenant,actor,role,actorName,opId,action,p){
       if(scope.clientUid!==q.clientUid)fail('failed-precondition','Revisa el cliente responsable.');
       await clientFor(tx,tenant,q.clientUid);
       change={status:'sent',visibleToClient:true,sentAt:serverTime()};
+      tx.create(noticeRef(tenant,q.clientUid,'quote_'+quoteId),{
+        type:'quote', quoteId, scopeType:q.scopeType, scopeId:q.scopeId, createdAt:serverTime(), readAt:null,
+      });
     } else if(action==='cancelQuote'){
       if(!['draft','sent'].includes(q.status))fail('failed-precondition','No se puede cancelar una propuesta decidida.');
       change={status:'canceled',canceledAt:serverTime(),cancelReason:text(p.reason,300,'Motivo',true)};
@@ -193,6 +318,7 @@ async function execute(tx,tenant,actor,role,actorName,opId,action,p){
         const lock=tenant.collection('approvedQuoteScopes').doc(q.scopeType+'_'+q.scopeId);
         if((await tx.get(lock)).exists)fail('failed-precondition','Ya hay una cotización aprobada para esta referencia.');
         tx.create(lock,{quoteId,clientUid:actor,approvedAt:serverTime()});
+        createSupply(tx,tenant,quoteId,q,actor);
       }
       change={status:p.decision,decisionAt:serverTime(),decisionUid:actor,decisionName:actorName,decisionNote:note};
     }

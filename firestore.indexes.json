@@ -17,6 +17,14 @@
   ],
   "fieldOverrides": [
     {
+      "collectionGroup": "privacyRequests",
+      "fieldPath": "createdAt",
+      "indexes": [
+        { "queryScope": "COLLECTION", "order": "DESCENDING" },
+        { "queryScope": "COLLECTION_GROUP", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "tickets",
       "fieldPath": "details",
       "indexes": []

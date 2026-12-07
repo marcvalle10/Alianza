@@ -1,10 +1,10 @@
 import { after, before, beforeEach, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 
 let env;
-before(async () => { env = await initializeTestEnvironment({ projectId: 'demo-alianza-v14', firestore: { rules: await readFile('firestore.rules', 'utf8') } }); });
+before(async () => { env = await initializeTestEnvironment({ projectId: 'demo-alianza-v15', firestore: { rules: await readFile('firestore.rules', 'utf8') } }); });
 after(async () => { await env?.cleanup(); });
 const auth = (uid, verified = true) => env.authenticatedContext(uid, { email: `${uid}@example.test`, email_verified: verified }).firestore();
 const ref = (db, id = 'one', tenant = 'acme') => doc(db, 'tenants', tenant, 'tickets', id);
@@ -358,4 +358,59 @@ test('commercial lock preserves references of already-accounted tickets without 
   const old=(await getDoc(ref(admin,'accounted'))).data();
   await assertFails(catalogLinkBatch(admin,'accounted','admin','admin',old,{siteId:null,assetId:null,projectId:null},'remove-link'));
   await assertSucceeds(changeV2(admin,'accounted','admin','admin',old,{assignedTo:'tech',status:'Asignado',completedAt:null},'normal-work'));
+});
+test('administration reconciles an open orphan atomically and only that client gains access', async () => {
+  await env.withSecurityRulesDisabled(async ctx => {
+    const db = ctx.firestore();
+    await setDoc(ref(db,'orphan'),{...ticket(),createdBy:'admin',status:'En proceso',clientUid:null,
+      workflowVersion:2,visitAt:null,cancellationReason:''});
+    await setDoc(doc(db,'users/otherClient'),{tenantId:'other',role:'client'});
+    await setDoc(doc(db,'users/suspended'),{tenantId:'acme',role:'client'});
+    await setDoc(doc(db,'tenants/acme/members/suspended'),{tenantId:'acme',role:'client',active:false});
+  });
+  const reconcile = (actor, owner, extra={}) => {
+    const db = auth(actor), t = ref(db,'orphan'), event = doc(collection(t,'activity'));
+    const batch = writeBatch(db);
+    batch.update(t,{clientUid:owner,updatedAt:serverTimestamp(),updatedBy:actor,lastActivityType:'client',lastActivityId:event.id,...extra});
+    batch.set(event,{type:'client',actorUid:actor,actorRole:'admin',at:serverTimestamp(),status:'En proceso',assignedTo:null,clientUid:owner,visitAt:null,cancellationReason:''});
+    return batch.commit();
+  };
+  await assertFails(getDoc(ref(auth('client'),'orphan')));
+  await assertFails(reconcile('tech','client'));
+  await assertFails(reconcile('admin','otherClient'));
+  await assertFails(reconcile('admin','suspended'));
+  await assertFails(reconcile('admin','client',{diagnosis:'Cambio ajeno'}));
+  await assertFails(updateDoc(ref(auth('admin'),'orphan'),{clientUid:'client',updatedAt:serverTimestamp()}));
+  await assertSucceeds(reconcile('admin','client'));
+  await assertSucceeds(getDoc(ref(auth('client'),'orphan')));
+  await assertFails(getDoc(ref(auth('client2'),'orphan')));
+  await assertSucceeds(getDocs(collection(ref(auth('client'),'orphan'),'activity')));
+  await assertFails(reconcile('admin','client2'));
+});
+
+test('notice receipts are personal and durable, and authors cannot forge notices', async () => {
+  const notice = (db) => doc(db,'tenants/acme/inboxes/client/notices/assignment');
+  await env.withSecurityRulesDisabled(ctx=>setDoc(notice(ctx.firestore()),{type:'assignment',ticketId:'assigned',createdAt:serverTimestamp(),readAt:null}));
+  await assertFails(getDoc(notice(auth('admin'))));
+  await assertFails(getDoc(notice(auth('client2'))));
+  await assertFails(updateDoc(notice(auth('client')),{type:'status'}));
+  await assertSucceeds(updateDoc(notice(auth('client')),{readAt:serverTimestamp()}));
+  await assertSucceeds(getDoc(notice(auth('client'))));
+  await assertSucceeds(updateDoc(notice(auth('client')),{readAt:null}));
+  await assertFails(setDoc(doc(auth('client'),'tenants/acme/inboxes/client/notices/forged'),{type:'status'}));
+});
+
+test('privacy requests can be reviewed only by a designated operator', async () => {
+  const request = db=>doc(db,'users/client/privacyRequests/example');
+  await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),'privacyManagers/tech'),{enabled:true}));
+  await assertSucceeds(setDoc(request(auth('client')),{type:'deletion',createdAt:serverTimestamp()}));
+  await assertFails(getDoc(request(auth('admin'))));
+  await assertFails(getDocs(collectionGroup(auth('admin'),'privacyRequests')));
+  await assertSucceeds(getDocs(collectionGroup(auth('tech'),'privacyRequests')));
+  await assertFails(updateDoc(request(auth('tech')),{status:'resolved',outcome:'erasure-verified',resolvedBy:'tech',resolvedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(request(auth('tech')),{status:'reviewing',reviewedBy:'tech',reviewedAt:serverTimestamp()}));
+  await assertFails(updateDoc(request(auth('tech')),{status:'resolved',outcome:'completed',resolvedBy:'tech',resolvedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(request(auth('tech')),{status:'resolved',outcome:'erasure-verified',resolvedBy:'tech',resolvedAt:serverTimestamp()}));
+  await assertSucceeds(getDoc(request(auth('client'))));
+  await assertFails(deleteDoc(request(auth('tech'))));
 });

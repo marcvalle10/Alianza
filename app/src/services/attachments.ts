@@ -1,6 +1,6 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
-import { getBytes, getMetadata, ref, uploadBytes } from 'firebase/storage';
+import { getBytes, getMetadata, list, ref, uploadBytes } from 'firebase/storage';
 import { getFirebase } from './firebase';
 
 export const slots = [['proposal', 'Propuesta económica'], ['before', 'ANTES'], ['after', 'DESPUÉS']] as const;
@@ -66,4 +66,36 @@ export async function readAttachments(tenant: string, id: string) {
 
 export function attachmentFilename(slot: Slot, file: Attachment) {
   return `${slot === 'proposal' ? 'propuesta' : slot === 'before' ? 'antes' : 'despues'}.${file.type === 'application/pdf' ? 'pdf' : file.type === 'image/png' ? 'png' : 'jpg'}`;
+}
+
+export type EvidenceStage = 'before' | 'after';
+export async function cameraAttachment(uri: string, stage: EvidenceStage): Promise<Attachment> {
+  const file = new File(uri);
+  try {
+    if (file.size > maxAttachmentBytes) throw new Error('Selecciona una foto de hasta 6 MB.');
+    return identify(new Uint8Array(await file.bytes()),stage);
+  } finally {
+    if (file.uri.startsWith(Paths.cache.uri) && file.exists) { try { file.delete(); } catch { /* Managed by the device. */ } }
+  }
+}
+function evidenceRef(tenant: string, ticket: string, stage: EvidenceStage, photo?: string) {
+  const storage = getFirebase().storage;
+  if (!storage) throw new Error('El almacenamiento de archivos todavía no está configurado.');
+  return ref(storage, `tenants/${tenant}/tickets/${ticket}/evidence/${stage}${photo ? '/'+photo : ''}`);
+}
+export async function listEvidence(tenant: string, ticket: string, stage: EvidenceStage) {
+  const photos: string[] = [];
+  let pageToken: string | undefined;
+  do {
+    const page = await list(evidenceRef(tenant,ticket,stage), { maxResults:100, pageToken });
+    photos.push(...page.items.map(r => r.name));
+    pageToken = page.nextPageToken;
+  } while(pageToken);
+  return photos;
+}
+export async function storeEvidence(tenant: string, ticket: string, stage: EvidenceStage, photo: string, file: Attachment) {
+  await uploadBytes(evidenceRef(tenant,ticket,stage,photo),file.bytes,{ contentType:file.type,cacheControl:'private, no-store' });
+}
+export async function readEvidence(tenant: string, ticket: string, stage: EvidenceStage, photo: string) {
+  return identify(new Uint8Array(await getBytes(evidenceRef(tenant,ticket,stage,photo),maxAttachmentBytes)),stage);
 }

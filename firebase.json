@@ -7,7 +7,7 @@
     "rules": "storage.rules"
   },
   "hosting": {
-    "public": "app/dist-v14",
+    "public": "app/dist-v15",
     "ignore": [
       "**/.*",
       "**/*.map",
@@ -22,33 +22,33 @@
   },
   "emulators": {
     "auth": {
-      "port": 9095
+      "port": 9096
     },
     "storage": {
-      "port": 9195
+      "port": 9196
     },
     "firestore": {
-      "port": 8084,
-      "websocketPort": 9154
+      "port": 8086,
+      "websocketPort": 9156
     },
     "functions": {
-      "port": 5005
+      "port": 5007
     },
     "hosting": {
-      "port": 5004
+      "port": 5006
     },
     "ui": {
       "enabled": true,
-      "port": 4004
+      "port": 4006
     },
     "hub": {
-      "port": 4404
+      "port": 4406
     },
     "logging": {
-      "port": 4504
+      "port": 4506
     },
-    "eventarc": { "port": 9304 },
-    "tasks": { "port": 9504 },
+    "eventarc": { "port": 9306 },
+    "tasks": { "port": 9506 },
     "singleProjectMode": true
   },
   "functions": [

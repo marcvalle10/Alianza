@@ -5,6 +5,7 @@ import { friendlyError } from '../services/firebase';
 import { acceptConformity, watchConformities, type Conformities, type Party } from '../services/tickets';
 import { createServicePdf } from '../domain/service-pdf';
 import { useSession } from '../services/session';
+import { EvidenceGallery } from '../components/EvidenceGallery';
 
 const message = (e: unknown) => e instanceof Error && !('code' in e) ? e.message : friendlyError(e);
 
@@ -58,7 +59,13 @@ function FileSlot({ ticket, slot, label, editable }: { ticket: Ticket; slot: Slo
 
 export function RecordFiles({ ticket, editable }: { ticket: Ticket; editable: boolean }) {
   if (!storageConfigured()) return <p className="hint">La carga de archivos estará disponible al conectar el bucket de Firebase.</p>;
-  return <div className="attachment-grid" aria-label="Archivos de servicio">{slots.map(([slot, label]) => <FileSlot key={slot} ticket={ticket} slot={slot} label={label} editable={editable && !filesLocked(ticket)} />)}</div>;
+  return <><div className="attachment-grid" aria-label="Archivos de servicio">{slots.map(([slot, label]) => <FileSlot key={slot} ticket={ticket} slot={slot} label={label} editable={editable && !filesLocked(ticket)} />)}</div>
+    <EvidenceGallery ticket={ticket} edit={editable && !filesLocked(ticket)} open={async (file,name) => {
+      const url = URL.createObjectURL(new Blob([file.bytes],{type:file.type}));
+      const link = document.createElement('a'); link.href=url; link.download=name; link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }} />
+  </>;
 }
 
 export function useConformities(ticket: Ticket | null, enabled: boolean) {

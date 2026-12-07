@@ -7,16 +7,16 @@ import { useEffect, useRef, useState } from 'react';
 import { useSession } from './session';
 import { friendlyError } from './firebase';
 
-export function useCommercial(){
+export function useCommercial(enabled=true){
   const {user,membership}=useSession();
-  const scope=membership&&user?membership.tenantId+'|'+membership.role+'|'+user.uid:'';
+  const scope=enabled&&membership&&user?membership.tenantId+'|'+membership.role+'|'+user.uid:'';
   const [state,setState]=useState<{scope:string;data:CommercialData;error:string}>({scope:'',data:emptyCommercial(),error:''});
   useEffect(()=>{
     if(!membership||!user||!scope)return;
     let live=true;
     const data=emptyCommercial(),db=getFirebase().db;
     setState({scope,data:emptyCommercial(),error:''});
-    const paths=membership.role==='admin'?['products','productCosts','quotes','stockMovements','expenses']:
+    const paths=membership.role==='admin'?['products','productCosts','quotes','stockMovements','expenses','stockSupplies']:
       membership.role==='client'?['quotes']:['products'];
     const stops=paths.map(path=>{
       const base=collection(db,'tenants',membership.tenantId,path);
@@ -24,7 +24,7 @@ export function useCommercial(){
       return onSnapshot(source,snap=>{
         if(!live)return;
         const rows=snap.docs.map(d=>({...d.data(),id:d.id}));
-        const key=path==='productCosts'?'costs':path==='stockMovements'?'movements':path;
+        const key=path==='productCosts'?'costs':path==='stockMovements'?'movements':path==='stockSupplies'?'supplies':path;
         Object.assign(data,{[key]:rows});
         setState({scope,data:{...data},error:''});
       },e=>{if(live)setState({scope,data:emptyCommercial(),error:friendlyError(e)});});

@@ -9,6 +9,7 @@ import { createServicePdf } from '../domain/service-pdf';
 import { shareFile } from '../services/file-output';
 import { type Ticket, clientOwner, canSign, filesLocked } from '../domain/tickets';
 import { conformity } from '../ticket-schema';
+import { EvidenceGallery } from './EvidenceGallery';
 
 const message = (e: unknown) => e instanceof Error && !('code' in e) ? e.message : friendlyError(e);
 
@@ -42,6 +43,7 @@ export function NativeFiles({ ticket, edit }: { ticket: Ticket; edit: boolean })
     await storeAttachment(ticket.tenantId, ticket.id, selection.slot, selection.file);
     setSelection(null); setNotice('Archivo guardado en Firebase.');
   })} /><Button title="Quitar selección" secondary disabled={busy} onPress={() => setSelection(null)} /></>}
+  <EvidenceGallery ticket={ticket} edit={edit && !filesLocked(ticket)} open={(file,name) => shareFile(file.bytes,name,file.type)} />
   {notice ? <Text style={ui.notice}>{notice}</Text> : null}{error ? <Text style={ui.error}>{error}</Text> : null}</View>;
 }
 

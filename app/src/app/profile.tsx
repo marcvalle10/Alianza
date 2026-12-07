@@ -6,6 +6,7 @@ import { Button, Page, ui } from '../components/ui';
 import { friendlyError, getFirebase } from '../services/firebase';
 import { privacyRequestTypes, requestPrivacyAction, type PrivacyRequest } from '../services/privacy';
 import { useSession } from '../services/session';
+import { PrivacyHistory } from '../components/PrivacyReview';
 
 export default function Profile() {
   const { user, membership, logout } = useSession();
@@ -28,6 +29,7 @@ export default function Profile() {
       <View style={ui.row}>{privacyRequestTypes.map(([id, label]) => <Button key={id} title={label} secondary={type !== id} disabled={busy} onPress={() => setType(id)} />)}</View>
       <Button title="Registrar solicitud" disabled={busy} onPress={() => Alert.alert('Solicitud de privacidad', 'La solicitud se guardará para revisión.', [{ text: 'Cancelar' }, { text: 'Registrar', onPress: () => void run(async () => setNotice(`Solicitud registrada. Folio: ${await requestPrivacyAction(user.uid, type)}`)) }])} />
     </View>
+    <PrivacyHistory />
     {notice ? <Text style={ui.notice}>{notice}</Text> : null}{error ? <Text style={ui.error}>{error}</Text> : null}
   </Page>;
 }

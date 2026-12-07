@@ -1,6 +1,6 @@
 import type { DateValue } from './catalog';
 export const units=['pieza','metro','hora','servicio','lote','kg','litro'] as const;
-export type Product={id:string;sku:string;name:string;brand?:string;description:string;kind:'material'|'service';unit:string;priceCents:number;stockMilli:number;active:boolean;revision:number};
+export type Product={id:string;sku:string;name:string;brand?:string;description:string;kind:'material'|'service';unit:string;priceCents:number;stockMilli:number;reservedMilli?:number;active:boolean;revision:number};
 export type ProductCost={id:string;unitCostCents:number};
 export type QuoteLine={productId:string;sku:string;name:string;brand?:string;description?:string;unit:string;kind:'material'|'service';quantityMilli:number;unitPriceCents:number;amountCents:number};
 export type QuoteStatus='draft'|'sent'|'approved'|'rejected'|'canceled';
@@ -12,8 +12,9 @@ export type Movement={id:string;productId:string;sku:string;productName:string;u
 export type MaterialUsage=Pick<Movement,'id'|'productId'|'sku'|'productName'|'unit'|'quantityMilli'|'createdAt'|'originId'> & {kind:'consume'|'return'};
 export type Expense={id:string;ticketId:string;projectId:string|null;category:'labor'|'travel'|'other';amountCents:number;kind:'expense'|'reversal';note:string;originId?:string|null;createdAt?:DateValue|null};
 export const expenseLabels={labor:'Mano de obra',travel:'Traslado',other:'Otros gastos'} as const;
-export type CommercialData={products:Product[];costs:ProductCost[];quotes:Quote[];movements:Movement[];expenses:Expense[]};
-export const emptyCommercial=():CommercialData=>({products:[],costs:[],quotes:[],movements:[],expenses:[]});
+export type StockSupply={id:string;title:string;scopeType:ScopeType;scopeId:string;status:'pending'|'reserved'|'released';lines:{productId:string;name:string;unit:string;quantityMilli:number;usedMilli:number}[]};
+export type CommercialData={products:Product[];costs:ProductCost[];quotes:Quote[];movements:Movement[];expenses:Expense[];supplies:StockSupply[]};
+export const emptyCommercial=():CommercialData=>({products:[],costs:[],quotes:[],movements:[],expenses:[],supplies:[]});
 export const mxn=(cents:number)=>new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(cents/100);
 export const qtyText=(milli:number)=>(milli/1000).toLocaleString('es-MX',{maximumFractionDigits:3});
 export const decimal=(value:string,decimals:number,label:string,max:number,min=0)=>{

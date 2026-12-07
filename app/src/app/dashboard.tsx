@@ -6,6 +6,7 @@ import { dashboardStatuses, statusGroup, isTerminal, upcomingVisits, type Ticket
 import { friendlyError } from '../services/firebase';
 import { useSession } from '../services/session';
 import { watchTickets } from '../services/tickets';
+import { WorkQueue } from '../components/WorkQueue';
 
 export default function Dashboard() {
   const { membership } = useSession();
@@ -27,6 +28,7 @@ function DashboardContent() {
       <View style={ui.row}>{memberships.map(scope => <Button key={scope.tenantId} title={companyNames[scope.tenantId] || scope.tenantId}
         secondary={scope.tenantId !== membership.tenantId} onPress={() => selectCompany(scope.tenantId)} />)}</View>
     </View>}
+    {tickets && <WorkQueue tickets={tickets} />}
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
       {dashboardStatuses.map(status => <View style={[ui.card, { flexGrow: 1, flexBasis: '44%', padding: 14, backgroundColor: status === 'Pendiente' ? '#edf5fa' : '#fff' }]} key={status}><Text style={ui.label}>{status}</Text><Text style={[ui.title, {fontSize: 32}]}>{tickets?.filter(ticket => statusGroup(ticket.status) === status).length ?? '—'}</Text><Button title="Ver servicios" secondary onPress={() => router.push({ pathname: '/tickets', params: { status: status + ' (grupo)' } })} /></View>)}
     </View>

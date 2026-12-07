@@ -72,6 +72,7 @@ const movementName=(kind:Movement['kind'])=>kind==='receipt'?'Entrada':kind==='c
 function InventoryPanel({data,tickets,admin,runner}:{data:CommercialData;tickets:Ticket[];admin:boolean;runner:Runner}){
   const [productId,setProductId]=useState(''),[quantity,setQuantity]=useState(''),[cost,setCost]=useState(''),[note,setNote]=useState('');
   const [returnId,setReturnId]=useState(''),[returnReason,setReturnReason]=useState(''),[search,setSearch]=useState('');
+  const [releasing,setReleasing]=useState('');
   return <View style={{gap:14}}>
     {admin&&<View style={ui.card}><Text style={heading}>Entrada de almacén</Text><Text style={muted}>Registra la cantidad adquirida y su costo unitario neto. Se actualizará el costo promedio.</Text>
       <CatalogSelect label="Material" value={productId} options={materialOptions(data.products)} onChange={setProductId} disabled={runner.busy}/>
@@ -80,7 +81,24 @@ function InventoryPanel({data,tickets,admin,runner}:{data:CommercialData;tickets
       <Input label="Referencia / observación de entrada" value={note} onChange={setNote} disabled={runner.busy}/>
       <Button title="Registrar entrada" disabled={runner.busy||!productId||!quantity||!cost} onPress={()=>void runner.run('receiveStock',()=>({productId,quantityMilli:milli(quantity),unitCostCents:cents(cost,'Costo unitario'),note}),()=>{setQuantity('');setCost('');setNote('');},'Entrada registrada y existencias actualizadas.')}/>
     </View>}
-    <View style={ui.card}><Text style={heading}>Existencias de almacén</Text><Input label="Buscar material" value={search} onChange={setSearch}/>{data.products.filter(p=>p.kind==='material'&&p.active&&(p.sku+' '+p.name).toLowerCase().includes(search.toLowerCase())).map(p=><View key={p.id} style={{borderBottomColor:'#dce5ed',borderBottomWidth:1,paddingBottom:10,gap:4}}><Text style={ui.label}>{p.name} · {p.sku}</Text><Text style={heading}>{qtyText(p.stockMilli)} {p.unit}</Text>{admin&&<Text style={muted}>Costo promedio: {mxn(data.costs.find(c=>c.id===p.id)?.unitCostCents||0)}</Text>}</View>)}</View>
+    <View style={ui.card}><Text style={heading}>Existencias de almacén</Text><Input label="Buscar material" value={search} onChange={setSearch}/>{data.products.filter(p=>p.kind==='material'&&p.active&&(p.sku+' '+p.name).toLowerCase().includes(search.toLowerCase())).map(p=><View key={p.id} style={{borderBottomColor:'#dce5ed',borderBottomWidth:1,paddingBottom:10,gap:4}}><Text style={ui.label}>{p.name} · {p.sku}</Text><Text style={heading}>{qtyText(p.stockMilli)} {p.unit}</Text><Text>Disponible {qtyText(p.stockMilli-(p.reservedMilli??0))} · Reservado {qtyText(p.reservedMilli??0)} {p.unit}</Text>{admin&&<Text style={muted}>Costo promedio: {mxn(data.costs.find(c=>c.id===p.id)?.unitCostCents||0)}</Text>}</View>)}</View>
+    {admin && <View style={ui.card}>
+      <Text style={heading}>Surtido de cotizaciones</Text>
+      {!data.supplies.length && <Text style={muted}>Sin tareas de surtido.</Text>}
+      {data.quotes.filter(q=>q.status==='approved'&&q.lines.some(line=>line.kind==='material')&&!data.supplies.some(s=>s.id===q.id)).map(q=>
+        <Button key={q.id} title={`Preparar surtido · ${q.title}`} disabled={runner.busy}
+          onPress={()=>void runner.run('prepareSupply',()=>({quoteId:q.id}),()=>{},'Tarea de surtido preparada.')} />)}
+      {data.supplies.map(s=><View key={s.id} style={{gap:8,borderBottomWidth:1,borderBottomColor:'#dce5ed',paddingBottom:10}}>
+        <Text style={ui.label}>{s.title}</Text>
+        <Text>{s.status==='pending'?'Por reservar':s.status==='released'?'Liberado':s.lines.every(l=>l.usedMilli===l.quantityMilli)?'Surtido completo':'Reservado'}</Text>
+        {s.lines.map(l=><Text key={l.productId}>{l.name} · {qtyText(l.usedMilli)} de {qtyText(l.quantityMilli)} {l.unit} consumidos</Text>)}
+        {s.status==='pending'&&<Button title={`Reservar material · ${s.title}`} disabled={runner.busy}
+          onPress={()=>void runner.run('reserveSupply',()=>({quoteId:s.id}),()=>{},'Material reservado.')} />}
+        {s.status==='reserved'&&s.lines.some(l=>l.usedMilli<l.quantityMilli)&&
+          <Button title={releasing===s.id?'Confirmar liberación':'Liberar saldo de reserva'} secondary disabled={runner.busy}
+            onPress={()=>releasing===s.id?void runner.run('releaseSupply',()=>({quoteId:s.id}),()=>setReleasing(''),'Saldo liberado.'):setReleasing(s.id)} />}
+      </View>)}
+    </View>}
     {admin&&<View style={ui.card}><Text style={heading}>Historial de movimientos</Text>{!data.movements.length&&<Text style={muted}>Todavía no hay movimientos registrados.</Text>}{[...data.movements].sort((a,b)=>(b.createdAt?.toDate().getTime()||0)-(a.createdAt?.toDate().getTime()||0)).map(m=>{
       const reversible=m.kind==='consume'&&!data.movements.some(r=>r.kind==='return'&&r.originId===m.id)&&tickets.some(t=>t.id===m.ticketId&&openTicket(t));
       return <View key={m.id} style={{borderBottomColor:'#dce5ed',borderBottomWidth:1,paddingBottom:12,gap:6}}><Text style={ui.label}>{movementName(m.kind)} · {m.productName}</Text><Text>{qtyText(m.quantityMilli)} {m.unit} · {mxn(m.amountCents)}</Text><Text style={muted}>{date(m.createdAt)}{m.ticketId?' · Ticket '+m.ticketId:''}</Text>{m.note&&<Text style={muted}>{m.note}</Text>}
@@ -181,7 +199,7 @@ export function CommercialPanel(){
   const runner=useRunner(),width=useWindowDimensions().width;
   const initialScope:Scope|null=params.scopeId&&['ticket','project'].includes(params.scopeType||'')?{type:params.scopeType as ScopeType,id:params.scopeId}:null;
   return <View style={{gap:14}}>
-    <View style={[ui.card,{backgroundColor:'#17394f',borderColor:'#17394f'}]}><Text style={{color:'#a8d3e6',fontSize:13,fontWeight:'600'}}>ALIANZA · GESTIÓN COMERCIAL 1.4</Text><Text style={{color:'#fff',fontSize:22,fontWeight:'700'}}>{admin?'Cotiza, controla existencias y mide costos':tech?'Materiales de tus servicios':'Revisa tus propuestas comerciales'}</Text><Text style={{color:'#dceaf1'}}>{membership?companyNames[membership.tenantId]||membership.tenantId:''} · Importes en MXN</Text></View>
+    <View style={[ui.card,{backgroundColor:'#17394f',borderColor:'#17394f'}]}><Text style={{color:'#a8d3e6',fontSize:13,fontWeight:'600'}}>ALIANZA · GESTIÓN COMERCIAL 1.5</Text><Text style={{color:'#fff',fontSize:22,fontWeight:'700'}}>{admin?'Cotiza, controla existencias y mide costos':tech?'Materiales de tus servicios':'Revisa tus propuestas comerciales'}</Text><Text style={{color:'#dceaf1'}}>{membership?companyNames[membership.tenantId]||membership.tenantId:''} · Importes en MXN</Text></View>
     <View style={ui.row}>{allowed.map(t=><View key={t} style={{flexGrow:1,flexBasis:width<650?'44%':'18%'}}><Button title={tabLabels[t]} secondary={tab!==t} disabled={runner.busy} onPress={()=>{setTab(t);runner.clear();}}/></View>)}</View>
     {(runner.error||error||catalogError||ticketError)&&<Text style={ui.error}>{runner.error||error||catalogError||ticketError}</Text>}{runner.message&&<Text style={ui.notice}>{runner.message}</Text>}
     {tab==='products'&&admin?<ProductPanel data={data} runner={runner}/>:tab==='inventory'&&(admin||tech)?<InventoryPanel data={data} tickets={tickets} admin={admin} runner={runner}/>:tab==='materials'&&(admin||tech)?<MaterialsPanel data={data} tickets={tickets} runner={runner} initialTicket={params.ticketId||''}/>:tab==='budget'&&admin?<BudgetPanel data={data} tickets={tickets} projects={catalog.projects} runner={runner} initialScope={initialScope}/>:tab==='quotes'&&!tech?<QuotesPanel data={data} tickets={tickets} projects={catalog.projects} admin={admin} runner={runner} initialScope={initialScope}/>:<Text style={ui.notice}>Selecciona un módulo autorizado.</Text>}

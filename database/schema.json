@@ -104,7 +104,10 @@
     },
     "users/{uid}/privacyRequests/{requestId}": {
       "type": "access | correction | deletion | opposition",
-      "createdAt": "server timestamp"
+      "createdAt": "server timestamp",
+      "status": "submitted (implicit) | reviewing | resolved",
+      "reviewedBy / reviewedAt / resolvedBy / resolvedAt": "operator UID and server timestamps, added when transitioning",
+      "outcome": "completed | declined | erasure-verified, set by reviewer after handling"
     },
     "tenants/{tenantId}/tickets/{ticketId}/activity/{eventId}": {
       "type": "created | assignment | schedule | status | client | edit | catalog",
@@ -184,7 +187,8 @@
       "active": "boolean; archived only if stock zero",
       "revision": "integer optimistic version",
       "policy": "admin/technician read; write only commercialCommand",
-      "brand": "optional string <=100"
+      "brand": "optional string <=100",
+      "reservedMilli": "material held in thousandths, optional on legacy products and zero by default"
     },
     "tenants/{tenantId}/productCosts/{productId}": {
       "unitCostCents": "weighted average acquisition cost, cents",
@@ -278,12 +282,31 @@
     "tenants/{tenantId}/productSkus/{sku}": {
       "productId": "unique product ID",
       "policy": "backend only unique SKU"
+    },
+    "privacyManagers/{uid}": {
+      "purpose": "Trusted operator marker for a privacy reviewer. Assign outside the app. Independent of company admin."
+    },
+    "tenants/{tenantId}/inboxes/{uid}/notices/{id}": {
+      "type": "assignment | schedule | status | client | quote",
+      "ticketId / quoteId / scopeType / scopeId": "authorized linked record identifiers",
+      "createdAt": "server timestamp",
+      "readAt": "null or time read",
+      "policy": "recipient reads and toggles readAt within current membership, other changes are backend-only"
+    },
+    "tenants/{tenantId}/stockSupplies/{quoteId}": {
+      "scopeType / scopeId": "approved proposal scope",
+      "title": "quote title",
+      "status": "pending | reserved | released",
+      "lines": "aggregated material by product with quantityMilli and usedMilli",
+      "createdAt / updatedAt / updatedBy": "server times and actor UID",
+      "policy": "admin read, transactional server writes"
     }
   },
   "notes": [
     "Firestore creates collections on first document write. This JSON documents the model; it is not a Firebase console import dump.",
     "Never put passwords in Firestore.",
     "Storage uses tenants/{tenantId}/tickets/{ticketId}/{slot}, with slots proposal, before and after. Authorization follows the parent ticket.",
-    "An account may have multiple companies. A suspended membership overrides a legacy profile. Existing profiles must be migrated before publishing the Storage rules."
+    "An account may have multiple companies. A suspended membership overrides a legacy profile. Existing profiles must be migrated before publishing the Storage rules.",
+    "Additional evidence photos live in Storage at tenants/{tenantId}/tickets/{ticketId}/evidence/{before|after}/{photoId}. They share the access and closure rules of the original slots."
   ]
 }

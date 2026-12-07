@@ -3,15 +3,15 @@ import {getAuth,connectAuthEmulator,signInWithEmailAndPassword} from 'firebase/a
 import {getFunctions,connectFunctionsEmulator,httpsCallable} from 'firebase/functions';
 
 // The sample operations run through the same backend as real UI actions and are idempotent.
-if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8084'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9095')throw Error('Solo emuladores v1.4.');
-const projectId='demo-alianza-v14';
+if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8086'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9096')throw Error('Solo emuladores v1.5.');
+const projectId='demo-alianza-v15';
 const apps=[];
 async function session(role){
  const app=initializeApp({apiKey:'demo-api-key',projectId,appId:'seed-'+role},'seed-'+role);apps.push(app);
- const auth=getAuth(app);connectAuthEmulator(auth,'http://127.0.0.1:9095',{disableWarnings:true});await signInWithEmailAndPassword(auth,role+'@example.test','Demo-Alianza-2026!');
- const f=getFunctions(app,'us-central1');connectFunctionsEmulator(f,'127.0.0.1',5005);
+ const auth=getAuth(app);connectAuthEmulator(auth,'http://127.0.0.1:9096',{disableWarnings:true});await signInWithEmailAndPassword(auth,role+'@example.test','Demo-Alianza-2026!');
+ const f=getFunctions(app,'us-central1');connectFunctionsEmulator(f,'127.0.0.1',5007);
  const command=httpsCallable(f,'commercialCommand',{timeout:40000});
- return async(action,payload,operationId)=>(await command({tenantId:'empresa-demo',operationId:'seed-v14-'+operationId,action,payload})).data;
+ return async(action,payload,operationId)=>(await command({tenantId:'empresa-demo',operationId:'seed-v15-'+operationId,action,payload})).data;
 }
 try{
  const admin=await session('admin'),client=await session('client'),tech=await session('technician');
@@ -38,5 +38,5 @@ try{
  await tech('consumeStock',{ticketId:'catalog-demo-instalacion',productId:ids.soporte,quantityMilli:1000,note:'Material ficticio utilizado.'},'consume-equipo');
  await admin('recordExpense',{ticketId:'catalog-demo-instalacion',category:'labor',amountCents:65000,note:'Mano de obra ficticia.'},'expense-labor');
  await admin('recordExpense',{ticketId:'catalog-demo-instalacion',category:'travel',amountCents:7500,note:'Traslado ficticio.'},'expense-travel');
- console.log('Comercio v1.4 listo: 4 productos, 3 entradas, 2 cotizaciones (aprobada y pendiente), 3 consumos y 2 gastos de ejemplo.');
+ console.log('Comercio v1.5 listo: 4 productos, 3 entradas, 2 cotizaciones (aprobada y pendiente), 3 consumos y 2 gastos de ejemplo.');
 }finally{await Promise.all(apps.map(a=>deleteApp(a)));}

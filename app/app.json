@@ -4,9 +4,17 @@
     "slug": "alianza-servicios",
     "scheme": "alianza",
     "plugins": [
-      "expo-router"
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Permite capturar evidencias del servicio",
+          "microphonePermission": false
+        }
+      ]
     ],
-    "version": "1.4.0",
+    "version": "1.5.0",
     "orientation": "portrait",
     "icon": "./assets/alianza-logo.png",
     "userInterfaceStyle": "light",

@@ -26,6 +26,9 @@ service cloud.firestore {
     function accessManager() {
       return verified() && exists(/databases/$(database)/documents/alianzaAdmins/$(request.auth.uid));
     }
+    function privacyManager() {
+      return verified() && exists(/databases/$(database)/documents/privacyManagers/$(request.auth.uid));
+    }
     function validMembership(tenant, uid, mirror) {
       let next = request.resource.data;
       return accessManager()
@@ -296,6 +299,17 @@ service cloud.firestore {
       allow get: if admin(tenant);
       allow write: if false;
     }
+    match /tenants/{tenant}/stockSupplies/{id} {
+      allow read: if admin(tenant);
+      allow write: if false;
+    }
+    match /tenants/{tenant}/inboxes/{uid}/notices/{id} {
+      allow read: if belongs(tenant) && request.auth.uid == uid;
+      allow update: if belongs(tenant) && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])
+        && (request.resource.data.readAt == null || request.resource.data.readAt == request.time);
+      allow create, delete: if false;
+    }
     function transition(old, next, isAdmin) {
       return old == next
         || (isAdmin && next == 'Cancelado' && !(old in ['Concluido', 'Cancelado']))
@@ -371,6 +385,14 @@ service cloud.firestore {
           && next.diff(old).affectedKeys().hasOnly(['links','updatedAt','updatedBy','lastActivityId','lastActivityType'])
           && catalogAudit(next,'catalog','admin');
       }
+      function reconcileClient(old, next) {
+        return admin(tenant) && old.workflowVersion == 2 && old.clientUid == null
+          && !(old.status in ['Concluido','Cancelado','Pendiente de conformidad'])
+          && !signed() && old.get('links', null) == null && validClient(tenant, next.clientUid)
+          && next.updatedAt == request.time
+          && next.diff(old).affectedKeys().hasOnly(['clientUid','updatedAt','updatedBy','lastActivityId','lastActivityType'])
+          && auditValid(next, 'client', 'admin');
+      }
       allow get, list: if reader(tenant, resource.data);
       function createTicketV2(d) {
         let role = mine(tenant);
@@ -399,6 +421,8 @@ service cloud.firestore {
           && workValid(request.resource.data) && closureValid(resource.data, request.resource.data)
           && !signed()
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['details']) || detailsValid(request.resource.data.details))));
+      allow update: if verified() && request.resource.data.get('lastActivityType','') == 'client'
+        && reconcileClient(resource.data,request.resource.data);
       allow delete: if false;
       match /activity/{eventId} {
         allow read: if reader(tenant, get(path()).data);
@@ -435,13 +459,29 @@ service cloud.firestore {
         allow update, delete: if false;
       }
     }
+    match /privacyManagers/{uid} {
+      allow get: if verified() && request.auth.uid == uid;
+    }
+    match /{parent=**}/privacyRequests/{id} {
+      allow list: if privacyManager();
+    }
     match /users/{uid}/privacyRequests/{id} {
-      allow read: if verified() && request.auth.uid == uid;
+      allow read: if verified() && request.auth.uid == uid || privacyManager();
       allow create: if verified() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['type','createdAt'])
         && request.resource.data.type in ['access','correction','deletion','opposition']
         && request.resource.data.createdAt == request.time;
-      allow update, delete: if false;
+      allow update: if privacyManager() && (
+        (resource.data.get('status','submitted') == 'submitted' && request.resource.data.status == 'reviewing'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewedAt','reviewedBy'])
+          && request.resource.data.reviewedAt == request.time && request.resource.data.reviewedBy == request.auth.uid)
+        || (resource.data.get('status','submitted') == 'reviewing' && request.resource.data.status == 'resolved'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','resolvedAt','resolvedBy','outcome'])
+          && request.resource.data.resolvedAt == request.time && request.resource.data.resolvedBy == request.auth.uid
+          && (request.resource.data.outcome == 'declined'
+            || (resource.data.type == 'deletion' && request.resource.data.outcome == 'erasure-verified')
+            || (resource.data.type != 'deletion' && request.resource.data.outcome == 'completed'))));
+      allow delete: if false;
     }
   }
 }

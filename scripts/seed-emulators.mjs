@@ -4,9 +4,9 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 // Fail closed: this fixture can never use production resources.
 for (const key of ['FIRESTORE_EMULATOR_HOST','FIREBASE_AUTH_EMULATOR_HOST']) {
-  if (process.env[key] !== (key === 'FIRESTORE_EMULATOR_HOST' ? '127.0.0.1:8084' : '127.0.0.1:9095')) throw new Error(`${key} debe apuntar explícitamente a 127.0.0.1:puerto.`);
+  if (process.env[key] !== (key === 'FIRESTORE_EMULATOR_HOST' ? '127.0.0.1:8086' : '127.0.0.1:9096')) throw new Error(`${key} debe apuntar explícitamente a 127.0.0.1:puerto.`);
 }
-initializeApp({ projectId: 'demo-alianza-v14' });
+initializeApp({ projectId: 'demo-alianza-v15' });
 const auth = getAuth(), db = getFirestore();
 const company = db.doc('tenants/empresa-demo');
 if (!(await company.get()).exists) await company.create({ name: 'Empresa de prueba', createdAt: FieldValue.serverTimestamp() });
@@ -26,4 +26,20 @@ for (const [uid, role, name] of [['demo-admin','admin','Administración de prueb
   });
 }
 await db.doc('alianzaAdmins/demo-admin').set({ addedFor: 'emulator-fixture' });
+await db.doc('privacyManagers/demo-admin').set({ addedFor: 'emulator-fixture' });
+const unlinked = company.collection('tickets').doc('demo-sin-cliente');
+await db.runTransaction(async tx => {
+  if ((await tx.get(unlinked)).exists) return;
+  tx.create(unlinked, {
+    tenantId:company.id, createdBy:'demo-admin', clientUid:null, assignedTo:null, workflowVersion:2,
+    status:'Pendiente', visitAt:null, cancellationReason:'',
+    request:{
+      company:'Sucursal ficticia sin vincular', contact:'Responsable de prueba', email:'client@example.test',
+      equipment:'Equipo de acceso ficticio', description:'Ejemplo para asignación de cliente', priority:'Normal', serviceType:'Soporte',
+      rfc:'', order:'', phone:'', address:'', department:'', location:'', brand:'', model:'', serial:'', quantity:'', equipmentLocation:'',
+    },
+    diagnosis:'', workDetail:'', result:'', finalTests:'', testReason:'',
+    createdAt:FieldValue.serverTimestamp(), updatedAt:FieldValue.serverTimestamp(),
+  });
+});
 console.log('Emuladores preparados. Cuentas ficticias: admin@example.test, technician@example.test y client@example.test. Contraseña local: Demo-Alianza-2026!');
