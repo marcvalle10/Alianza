@@ -7,6 +7,9 @@ import { connectStorageEmulator, getStorage, type FirebaseStorage } from 'fireba
 // The emulator is the default. Hosted builds must explicitly select their Firebase project.
 export const environment = process.env.EXPO_PUBLIC_ALIANZA_ENV || 'emulator';
 const emulator = environment === 'emulator' || process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATORS === 'true';
+const emulatorHost = process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST || '127.0.0.1';
+const storagePort = 9196;
+export const storageOrigin = emulator ? `http://${emulatorHost}:${storagePort}` : 'https://firebasestorage.googleapis.com';
 const config = {
   apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
   authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
@@ -38,11 +41,11 @@ export function getFirebase() {
   const storage = bucket ? getStorage(app, `gs://${bucket}`) : null;
   const functions = getFunctions(app,'us-central1');
   if (emulator) {
-    const host = process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST || '127.0.0.1';
+    const host = emulatorHost;
     connectAuthEmulator(auth, `http://${host}:9096`, { disableWarnings: true });
     connectFirestoreEmulator(db, host, 8086);
     connectFunctionsEmulator(functions,host,5007);
-    if (storage) connectStorageEmulator(storage, host, 9196);
+    if (storage) connectStorageEmulator(storage, host, storagePort);
   }
   services = { auth, db, storage, functions };
   return services;

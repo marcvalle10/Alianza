@@ -10,6 +10,7 @@
 
 - Los borradores de reporte y de trabajo se guardan de forma voluntaria en almacenamiento cifrado del dispositivo. La clave de acceso separa empresa, cuenta y expediente. Se pueden recuperar o eliminar desde el formulario. Caducan al consultarlos después de siete días. Si la versión del expediente cambió, la recuperación no sobrescribe el trabajo de otra persona.
 - Se conservan las fotos principales del PDF original. El expediente también admite fotos adicionales de antes y después, selección desde archivos o cámara en Android y reintento de la foto seleccionada con el mismo identificador. El cliente autorizado puede leer las fotos. El estado de conformidad bloquea nuevas cargas.
+- Android envía los archivos como datos binarios autenticados. Si la subida tarda más de 25 segundos, se puede volver a intentar desde la selección actual. Las reglas de Storage validan la cuenta, el expediente y su estado antes de guardar el archivo.
 
 ## Cotización y almacén
 

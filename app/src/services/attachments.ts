@@ -1,7 +1,8 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
-import { getBytes, getMetadata, list, ref, uploadBytes } from 'firebase/storage';
+import { getBytes, getMetadata, list, ref } from 'firebase/storage';
 import { getFirebase } from './firebase';
+import { uploadAttachment } from './attachment-upload';
 
 export const slots = [['proposal', 'Propuesta económica'], ['before', 'ANTES'], ['after', 'DESPUÉS']] as const;
 export type Slot = typeof slots[number][0];
@@ -44,7 +45,7 @@ export async function selectAttachment(slot: Slot): Promise<Attachment | null> {
 }
 
 export async function storeAttachment(tenant: string, id: string, slot: Slot, file: Attachment) {
-  await uploadBytes(attachmentRef(tenant, id, slot), file.bytes, { contentType: file.type, cacheControl: 'private, no-store' });
+  await uploadAttachment(attachmentRef(tenant, id, slot), file.bytes, file.type);
 }
 
 export async function readAttachment(tenant: string, id: string, slot: Slot): Promise<Attachment | null> {
@@ -94,7 +95,7 @@ export async function listEvidence(tenant: string, ticket: string, stage: Eviden
   return photos;
 }
 export async function storeEvidence(tenant: string, ticket: string, stage: EvidenceStage, photo: string, file: Attachment) {
-  await uploadBytes(evidenceRef(tenant,ticket,stage,photo),file.bytes,{ contentType:file.type,cacheControl:'private, no-store' });
+  await uploadAttachment(evidenceRef(tenant,ticket,stage,photo),file.bytes,file.type);
 }
 export async function readEvidence(tenant: string, ticket: string, stage: EvidenceStage, photo: string) {
   return identify(new Uint8Array(await getBytes(evidenceRef(tenant,ticket,stage,photo),maxAttachmentBytes)),stage);
