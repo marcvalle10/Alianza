@@ -70,7 +70,8 @@ const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png'
  await admin.locator('.sidebar').getByRole('button',{name:'Inicio',exact:true}).click();
  await admin.getByRole('button',{name:'Crear reporte',exact:true}).click();
  await admin.getByLabel('Cuenta del cliente responsable').selectOption('demo-client');
- await admin.getByLabel('Empresa / cliente').fill('Empresa ficticia v1.1');
+ const company='Empresa ficticia '+randomUUID().slice(0,8);
+ await admin.getByLabel('Empresa / cliente').fill(company);
  await admin.getByLabel('Contacto responsable').fill('Contacto ficticio');
  await admin.getByLabel('Correo electrónico').fill('client@example.test');
  await admin.getByLabel('Equipo / sistema').fill('Equipo de laboratorio');
@@ -92,18 +93,32 @@ const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png'
  await admin.getByRole('button',{name:'Guardar cambios',exact:true}).click();
  await admin.waitForFunction(()=>document.querySelector('.record-tags .status')?.textContent==='Programado');
  await admin.getByText('Cambios guardados en Firebase.').waitFor();
+ const noticeFixture=initializeApp({projectId:'demo-alianza-v15'},'scheduled-notice');
+ try {
+   const scheduled=getFirestore(noticeFixture).collection('tenants/empresa-demo/inboxes/demo-client/notices')
+     .where('ticketId','==',id).where('type','==','schedule');
+   for(let i=0;;i++){
+     if(!(await scheduled.get()).empty)break;
+     assert.ok(i<40,'No llegó el aviso del expediente programado.');
+     await new Promise(resolve=>setTimeout(resolve,500));
+   }
+ } finally { await deleteApp(noticeFixture); }
  const client=await login('client',{width:390,height:844});
  await client.locator('.bottom-nav').getByRole('button',{name:'Avisos',exact:true}).click();
- await client.getByText('Visita actualizada',{exact:true}).waitFor();
+ const visitNotice=client.getByText('Visita actualizada',{exact:true}).first();
+ await visitNotice.waitFor();
  await client.screenshot({path:'tmp/v11-avisos-mobile.png',fullPage:true});
- await client.getByRole('button',{name:'Abrir expediente',exact:true}).first().click();
+ await visitNotice.locator('..').getByRole('button',{name:'Abrir expediente',exact:true}).click();
+ await client.waitForURL('**/tickets/'+id);
  await client.waitForFunction(()=>document.querySelector('.record-tags .status')?.textContent==='Programado');
  console.log('Cliente destinatario recibe aviso y consulta expediente OK');
  const tech=await login('technician');
  await tech.getByRole('button',{name:'Agenda',exact:true}).first().click();
- await tech.getByText('Visita programada',{exact:true}).first().waitFor();
+ const visitCard=tech.getByText(company+' · Equipo de laboratorio',{exact:true}).locator('..');
+ await visitCard.getByText('Visita programada',{exact:true}).waitFor();
  await tech.screenshot({path:'tmp/v11-agenda.png',fullPage:true});
- await tech.getByRole('button',{name:'Abrir expediente',exact:true}).click();
+ await visitCard.getByRole('button',{name:'Abrir expediente',exact:true}).click();
+ await tech.waitForURL('**/tickets/'+id);
  await tech.getByLabel('Etapa del servicio').selectOption('En proceso');
  await tech.getByLabel('Diagnóstico técnico / causa probable').fill('Diagnóstico ficticio');
  await tech.getByLabel('Detalle del trabajo realizado').fill('Trabajo de laboratorio');
