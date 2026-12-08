@@ -1,7 +1,7 @@
 import { after, before, beforeEach, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch } from 'firebase/firestore';
 
 let env;
 before(async () => { env = await initializeTestEnvironment({ projectId: 'demo-alianza-v15', firestore: { rules: await readFile('firestore.rules', 'utf8') } }); });
@@ -400,6 +400,22 @@ test('notice receipts are personal and durable, and authors cannot forge notices
   await assertFails(setDoc(doc(auth('client'),'tenants/acme/inboxes/client/notices/forged'),{type:'status'}));
 });
 
+test('the pending feed includes older notices even when one hundred newer notices were read', async () => {
+  const feed = db=>collection(db,'tenants/acme/inboxes/client/notices');
+  await env.withSecurityRulesDisabled(async ctx=>{
+    const db=ctx.firestore(), batch=writeBatch(db);
+    const opened=Timestamp.fromMillis(10_000);
+    const data={type:'assignment',ticketId:'assigned'};
+    batch.set(doc(feed(db),'pending'),{...data,createdAt:Timestamp.fromMillis(1),readAt:null});
+    for(let i=0;i<100;i++) batch.set(doc(feed(db),'read-'+i),{...data,createdAt:Timestamp.fromMillis(i+2),readAt:opened});
+    await batch.commit();
+  });
+  const unread = db=>query(feed(db),where('readAt','==',null),orderBy('createdAt','desc'),limit(100));
+  const snapshot=await assertSucceeds(getDocs(unread(auth('client'))));
+  if(snapshot.size!==1 || snapshot.docs[0].id!=='pending') throw Error('Se perdió el aviso pendiente.');
+  await assertFails(getDocs(unread(auth('admin'))));
+});
+
 test('privacy requests can be reviewed only by a designated operator', async () => {
   const request = db=>doc(db,'users/client/privacyRequests/example');
   await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),'privacyManagers/tech'),{enabled:true}));
@@ -410,7 +426,10 @@ test('privacy requests can be reviewed only by a designated operator', async () 
   await assertFails(updateDoc(request(auth('tech')),{status:'resolved',outcome:'erasure-verified',resolvedBy:'tech',resolvedAt:serverTimestamp()}));
   await assertSucceeds(updateDoc(request(auth('tech')),{status:'reviewing',reviewedBy:'tech',reviewedAt:serverTimestamp()}));
   await assertFails(updateDoc(request(auth('tech')),{status:'resolved',outcome:'completed',resolvedBy:'tech',resolvedAt:serverTimestamp()}));
-  await assertSucceeds(updateDoc(request(auth('tech')),{status:'resolved',outcome:'erasure-verified',resolvedBy:'tech',resolvedAt:serverTimestamp()}));
+  const resolution = {status:'resolved',outcome:'erasure-verified',resolvedBy:'tech',resolvedAt:serverTimestamp()};
+  await assertFails(updateDoc(request(auth('tech')),resolution));
+  await assertFails(updateDoc(request(auth('tech')),{...resolution,erasureChecks:{account:true,firestore:true,attachments:true,backups:false}}));
+  await assertSucceeds(updateDoc(request(auth('tech')),{...resolution,erasureChecks:{account:true,firestore:true,attachments:true,backups:true}}));
   await assertSucceeds(getDoc(request(auth('client'))));
   await assertFails(deleteDoc(request(auth('tech'))));
 });

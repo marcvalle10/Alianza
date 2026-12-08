@@ -47,8 +47,8 @@ export function useOperations() {
 }
 export function OperationsPanel({ screen }: { screen: 'agenda' | 'notifications' }) {
   const { items, error, loading } = useOperations();
-  const { items: notices, error: noticeError, toggle } = useNotices(screen === 'notifications');
   const [unreadOnly, setUnreadOnly] = useState(true);
+  const { items: notices, error: noticeError, toggle } = useNotices(screen === 'notifications', unreadOnly);
   const now = Date.now();
   const visits = upcomingVisits(items);
   const reminders = items.filter(t => (['Requiere seguimiento','Pendiente de conformidad'].includes(t.status)

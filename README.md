@@ -118,3 +118,7 @@ La [guía de la versión 1.4](docs/version-1.4.md) explica cómo abrir el labora
 ## Desarrollo 1.5
 
 La [guía de la versión 1.5](docs/version-1.5.md) incluye la bandeja de asignación, los avisos persistentes, la revisión de privacidad, la captura en Android y el surtido de materiales.
+
+## Desarrollo 1.6
+
+La [guía de la versión 1.6](docs/version-1.6.md) reúne los cambios y las condiciones de publicación. La prueba de baja y restauración se ejecuta desde la raíz con `npm run test:privacy-restore` usando Node.js 22 y Java 21.

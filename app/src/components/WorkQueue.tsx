@@ -40,13 +40,17 @@ export function WorkQueue({ tickets }: { tickets: Ticket[] }) {
   const role = membership?.role;
   const { data, error } = useCommercial(role === 'client');
   const [expanded, setExpanded] = useState(false);
-  const date = new Date().toDateString();
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const date = today.toDateString();
   const open = tickets.filter(t => !isTerminal(t));
   const orphans = role === 'admin' ? open.filter(missingClient) : [];
   const next = open.flatMap(t => {
     if (t.status === 'Pendiente de conformidad') return [{ ticket: t, label: '' }];
+    const visit = t.visitAt?.toDate();
     if (role === 'admin' && !t.assignedTo) return [{ ticket: t, label: 'Asignar técnico' }];
-    if (t.visitAt?.toDate().toDateString() === date) return [{ ticket: t, label: 'Visita de hoy' }];
+    if (visit && ['Asignado','Programado'].includes(t.status) && visit < today) return [{ ticket: t, label: 'Visita vencida' }];
+    if (visit?.toDateString() === date) return [{ ticket: t, label: 'Visita de hoy' }];
     if (role === 'technician' && ['Asignado','En proceso','Requiere seguimiento'].includes(t.status)) return [{ ticket: t, label: 'Atender servicio' }];
     return [];
   });

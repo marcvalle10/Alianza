@@ -1,6 +1,6 @@
 {
   "name": "app",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "main": "expo-router/entry",
   "dependencies": {
     "expo": "~54.0.0",
@@ -36,10 +36,19 @@
     "web": "expo start --web",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "build:web": "expo export --platform web --output-dir dist-v15"
+    "build:web": "expo export --platform web --output-dir dist-v16"
   },
   "overrides": {
-    "@eslint/eslintrc": "3.3.1"
+    "@eslint/eslintrc": "3.3.1",
+    "protobufjs": "7.6.6",
+    "websocket-driver": "0.8.3",
+    "cross-spawn": "7.1.2",
+    "tar": "8.1.5",
+    "fast-uri": "3.1.9",
+    "undici": "6.29.1"
   },
-  "private": true
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  }
 }

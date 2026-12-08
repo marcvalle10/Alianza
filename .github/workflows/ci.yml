@@ -46,6 +46,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Firestore and Storage security rules
         run: npm run test:rules
+      - name: Private data offboarding and backup restore
+        run: npm run test:privacy-restore
 
       - run: npm ci --ignore-scripts
         working-directory: functions

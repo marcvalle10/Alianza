@@ -140,8 +140,8 @@
     "Firebase Firestore, en el proyecto elegido para el entorno."
   ],
   [
-    "1.5 Solicitudes de privacidad",
-    "Folio, tipo de solicitud, estado y marcas de revisión del operador.",
+    "1.6 Solicitudes de privacidad",
+    "Folio, tipo de solicitud, estado y marcas de revisión del operador. Para una baja verificada se registran cuatro comprobaciones, sin adjuntar pruebas de identidad.",
     "Solicitud voluntaria desde el perfil. Gestión por el responsable designado.",
     "Dar seguimiento al trámite y documentar la resolución.",
     "Firebase Firestore. Retención según procedimiento aprobado."

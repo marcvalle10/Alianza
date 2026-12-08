@@ -3,7 +3,7 @@ const fs=require('node:fs/promises');
 const path=require('node:path');
 const {createServer}=require('node:http');
 const {chromium}=require('playwright');
-const root=path.resolve('app/dist-v15'),origin='http://127.0.0.1:8094';
+const root=path.resolve('app/dist-v16'),origin='http://127.0.0.1:8094';
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.ico':'image/x-icon'};
 async function run(){
  const server=createServer(async(req,res)=>{

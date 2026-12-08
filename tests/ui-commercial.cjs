@@ -5,7 +5,7 @@ const {createServer}=require('node:http');
 const {randomUUID}=require('node:crypto');
 const {chromium}=require('playwright');
 const {PDFDocument}=require('../app/node_modules/pdf-lib');
-const root=path.resolve('app/dist-v15'),origin='http://127.0.0.1:8095';
+const root=path.resolve('app/dist-v16'),origin='http://127.0.0.1:8095';
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.ico':'image/x-icon'};
 async function run(){
  const server=createServer(async(req,res)=>{

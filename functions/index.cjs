@@ -59,6 +59,7 @@ function requireRole(role,allowed){if(!allowed.includes(role))fail('permission-d
 function snapshot(s, label){if(!s.exists)fail('not-found',label+' no disponible.');return s.data();}
 function collection(tenant,kind){return tenant.collection(kind);}
 async function membership(tx,tenant,uid){
+  if((await tx.get(db.collection('blockedAccounts').doc(uid))).exists)return null;
   const canonical=await tx.get(tenant.collection('members').doc(uid));
   if(canonical.exists){
     const data=canonical.data();

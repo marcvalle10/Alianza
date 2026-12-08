@@ -107,7 +107,8 @@
       "createdAt": "server timestamp",
       "status": "submitted (implicit) | reviewing | resolved",
       "reviewedBy / reviewedAt / resolvedBy / resolvedAt": "operator UID and server timestamps, added when transitioning",
-      "outcome": "completed | declined | erasure-verified, set by reviewer after handling"
+      "outcome": "completed | declined | erasure-verified, set by reviewer after handling",
+      "erasureChecks": "account, firestore, attachments and backups, all true for erasure verification recorded in v1.6"
     },
     "tenants/{tenantId}/tickets/{ticketId}/activity/{eventId}": {
       "type": "created | assignment | schedule | status | client | edit | catalog",
@@ -285,6 +286,10 @@
     },
     "privacyManagers/{uid}": {
       "purpose": "Trusted operator marker for a privacy reviewer. Assign outside the app. Independent of company admin."
+    },
+    "blockedAccounts/{uid}": {
+      "blockedAt": "server timestamp",
+      "policy": "backend-only marker for a global access block. Storage access must also be disabled in every canonical membership."
     },
     "tenants/{tenantId}/inboxes/{uid}/notices/{id}": {
       "type": "assignment | schedule | status | client | quote",

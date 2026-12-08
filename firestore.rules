@@ -1,7 +1,12 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function verified() { return request.auth != null && request.auth.token.email_verified == true; }
+    function accountBlocked(uid) {
+      return exists(/databases/$(database)/documents/blockedAccounts/$(uid));
+    }
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true && !accountBlocked(request.auth.uid);
+    }
     function companyMember(tenant, uid) {
       return /databases/$(database)/documents/tenants/$(tenant)/members/$(uid);
     }
@@ -31,7 +36,7 @@ service cloud.firestore {
     }
     function validMembership(tenant, uid, mirror) {
       let next = request.resource.data;
-      return accessManager()
+      return accessManager() && !accountBlocked(uid)
         && exists(/databases/$(database)/documents/tenants/$(tenant))
         && tenant.matches('[a-zA-Z0-9_-]{1,80}') && uid.matches('[a-zA-Z0-9_-]{1,128}')
         && next.keys().hasOnly(['tenantId','name','role','active','updatedBy','updatedAt'])
@@ -462,6 +467,11 @@ service cloud.firestore {
     match /privacyManagers/{uid} {
       allow get: if verified() && request.auth.uid == uid;
     }
+    function erasureChecks(d) {
+      return d.get('erasureChecks', {}) == {
+        'account': true, 'firestore': true, 'attachments': true, 'backups': true
+      };
+    }
     match /{parent=**}/privacyRequests/{id} {
       allow list: if privacyManager();
     }
@@ -476,11 +486,12 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewedAt','reviewedBy'])
           && request.resource.data.reviewedAt == request.time && request.resource.data.reviewedBy == request.auth.uid)
         || (resource.data.get('status','submitted') == 'reviewing' && request.resource.data.status == 'resolved'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','resolvedAt','resolvedBy','outcome'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','resolvedAt','resolvedBy','outcome','erasureChecks'])
           && request.resource.data.resolvedAt == request.time && request.resource.data.resolvedBy == request.auth.uid
-          && (request.resource.data.outcome == 'declined'
-            || (resource.data.type == 'deletion' && request.resource.data.outcome == 'erasure-verified')
-            || (resource.data.type != 'deletion' && request.resource.data.outcome == 'completed'))));
+          && ((resource.data.type == 'deletion' && request.resource.data.outcome == 'erasure-verified'
+              && erasureChecks(request.resource.data))
+            || (!request.resource.data.keys().hasAny(['erasureChecks']) && (request.resource.data.outcome == 'declined'
+              || (resource.data.type != 'deletion' && request.resource.data.outcome == 'completed'))))));
       allow delete: if false;
     }
   }
