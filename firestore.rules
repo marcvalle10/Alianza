@@ -4,9 +4,8 @@ service cloud.firestore {
     function accountBlocked(uid) {
       return exists(/databases/$(database)/documents/blockedAccounts/$(uid));
     }
-    function verified() {
-      return request.auth != null && request.auth.token.email_verified == true && !accountBlocked(request.auth.uid);
-    }
+    function verified() { return request.auth != null && request.auth.token.email_verified == true; }
+    function accountCanAccess() { return verified() && !accountBlocked(request.auth.uid); }
     function companyMember(tenant, uid) {
       return /databases/$(database)/documents/tenants/$(tenant)/members/$(uid);
     }
@@ -29,10 +28,10 @@ service cloud.firestore {
     function admin(tenant) { return verified() && mine(tenant) == 'admin'; }
     function technician(tenant) { return verified() && mine(tenant) == 'technician'; }
     function accessManager() {
-      return verified() && exists(/databases/$(database)/documents/alianzaAdmins/$(request.auth.uid));
+      return accountCanAccess() && exists(/databases/$(database)/documents/alianzaAdmins/$(request.auth.uid));
     }
     function privacyManager() {
-      return verified() && exists(/databases/$(database)/documents/privacyManagers/$(request.auth.uid));
+      return accountCanAccess() && exists(/databases/$(database)/documents/privacyManagers/$(request.auth.uid));
     }
     function validMembership(tenant, uid, mirror) {
       let next = request.resource.data;
@@ -139,17 +138,17 @@ service cloud.firestore {
         : newDate == null;
     }
     match /users/{uid} {
-      allow get: if verified() && (request.auth.uid == uid || admin(resource.data.tenantId));
+      allow get: if (accountCanAccess() && request.auth.uid == uid) || admin(resource.data.tenantId);
       allow list: if verified() && admin(resource.data.tenantId);
       allow create, update, delete: if false;
       match /memberships/{tenant} {
-        allow read: if verified() && (request.auth.uid == uid || accessManager());
+        allow read: if (accountCanAccess() && request.auth.uid == uid) || accessManager();
         allow create, update: if validMembership(tenant, uid, companyMember(tenant, uid));
         allow delete: if false;
       }
     }
     match /alianzaAdmins/{uid} {
-      allow get: if verified() && request.auth.uid == uid;
+      allow get: if accountCanAccess() && request.auth.uid == uid;
     }
     match /tenants/{tenant} {
       allow get: if accessManager() || belongs(tenant);
@@ -465,7 +464,7 @@ service cloud.firestore {
       }
     }
     match /privacyManagers/{uid} {
-      allow get: if verified() && request.auth.uid == uid;
+      allow get: if accountCanAccess() && request.auth.uid == uid;
     }
     function erasureChecks(d) {
       return d.get('erasureChecks', {}) == {
@@ -476,8 +475,8 @@ service cloud.firestore {
       allow list: if privacyManager();
     }
     match /users/{uid}/privacyRequests/{id} {
-      allow read: if verified() && request.auth.uid == uid || privacyManager();
-      allow create: if verified() && request.auth.uid == uid
+      allow read: if (accountCanAccess() && request.auth.uid == uid) || privacyManager();
+      allow create: if accountCanAccess() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['type','createdAt'])
         && request.resource.data.type in ['access','correction','deletion','opposition']
         && request.resource.data.createdAt == request.time;

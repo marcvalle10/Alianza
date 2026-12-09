@@ -289,7 +289,7 @@
     },
     "blockedAccounts/{uid}": {
       "blockedAt": "server timestamp",
-      "policy": "backend-only marker for a global access block. Storage access must also be disabled in every canonical membership."
+      "policy": "backend-only marker blocking profile access, privacy requests, administrative privileges, commercial operations and new memberships. Deactivate both membership records in every company to block access to tickets and Storage."
     },
     "tenants/{tenantId}/inboxes/{uid}/notices/{id}": {
       "type": "assignment | schedule | status | client | quote",

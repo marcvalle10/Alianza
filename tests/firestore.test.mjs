@@ -124,6 +124,9 @@ test('only Alianza managers can add companies and atomically assign or suspend c
   await assertSucceeds(changeAccess(manager, 'access-manager', 'acme', 'tech', 'technician', false));
   await assertFails(getDoc(ref(technician, 'assigned')));
   await assertSucceeds(getDoc(ref(technician, 'new', 'other')));
+  await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), 'blockedAccounts/tech'), {blockedAt:serverTimestamp()}));
+  await assertFails(getDocs(collection(technician, 'users/tech/memberships')));
+  await assertFails(changeAccess(manager, 'access-manager', 'acme', 'tech', 'technician'));
 });
 test('even administrators cannot rewrite original report or creator', async () => {
   for (const change of [{ createdBy: 'admin' }, { tenantId: 'other' }, { request: { ...ticket().request, company: 'Changed' } }, { createdAt: serverTimestamp() }, { extra: true }]) {

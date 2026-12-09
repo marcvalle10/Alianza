@@ -25,7 +25,7 @@ Se actualizaron `protobufjs`, `proxy-addr` y `websocket-driver` en el backend, y
 
 El backend con dependencias opcionales registra 9 alertas moderadas y cero altas o críticas.
 
-El árbol de la app conserva 19 hallazgos altos, algunos transitivos. Incluye dependencias de CLI y compilación como `@xmldom/xmldom`, `browserslist`, `postcss` y `compression`. Las dependencias de línea de comandos se mantienen en el alcance de seguridad del equipo que genera los entregables.
+El árbol de la app conserva 19 hallazgos altos, algunos transitivos. Al cruzar los mapas de código de web y Android con las dependencias altas que tienen avisos directos, se encontraron `decode-uri-component` y `nanoid` en ambos productos. Herramientas como `@xmldom/xmldom`, `browserslist`, `postcss` y `compression` forman parte del entorno de compilación. Los mapas se generaron en una carpeta local de pruebas.
 
 ## Android por USB
 
