@@ -18,6 +18,12 @@ La 1.7 se prepara para el piloto de Firebase en `alianza-a1bc3`, con cuentas y e
 | App con `npm audit --omit=dev` | 38 | 14 | 0 |
 | Backend con `npm audit --omit=dev`, incluidas dependencias opcionales | 9 | 0 | 0 |
 
+En los mapas de código de los paquetes web y Android verificados no aparecieron dependencias con avisos altos directos. Los 14 hallazgos altos siguen abiertos en el árbol instalado y se revisan como parte de la seguridad de compilación y mantenimiento.
+
+## Publicación web
+
+Para cambiar de compilación de laboratorio a piloto, exporta la web con caché limpia. Fija `EXPO_PUBLIC_ALIANZA_ENV=pilot`, `EXPO_PUBLIC_USE_FIREBASE_EMULATORS=false` y `EXPO_PUBLIC_EXPECTED_FIREBASE_PROJECT_ID=alianza-a1bc3`. Verifica que el archivo JavaScript compilado corresponda al proyecto antes de publicar. El índice de avisos pendientes debe estar disponible al promover Hosting. [Canales y publicación en Firebase Hosting](https://firebase.google.com/docs/hosting/test-preview-deploy)
+
 ## Privacidad y respaldos del piloto
 
 Firestore está en `us-central1`, con recuperación a un punto en el tiempo desactivada y sin calendario de copias. El bucket está en la misma región y conserva los archivos con borrado recuperable durante siete días. Los ajustes de conservación continúan sujetos a la aprobación de Alianza. [Copias de Firestore](https://firebase.google.com/docs/firestore/backups) · [Borrado recuperable de Cloud Storage](https://cloud.google.com/storage/docs/soft-delete)

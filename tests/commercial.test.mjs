@@ -158,7 +158,7 @@ test('material approval creates a supply task and reservations preserve stock ac
   const company = rootDb.collection('tenants').doc(tenantId);
   const cancelled = company.collection('tickets').doc('cancelled-legacy-supply');
   const legacy = company.collection('quotes').doc('approved-before-supply');
-  const currentQuote = await read(admin,'quotes',q.id);
+  const currentQuote = (await company.collection('quotes').doc(q.id).get()).data();
   await cancelled.set({tenantId,clientUid:'demo-client',status:'Cancelado'});
   await legacy.set({...currentQuote,scopeId:cancelled.id});
   await assert.rejects(call(admin,'prepareSupply',{quoteId:legacy.id}),{code:'functions/failed-precondition'});
