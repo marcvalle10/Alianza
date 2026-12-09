@@ -30,6 +30,7 @@
     "typescript-eslint": "8.46.1"
   },
   "scripts": {
+    "postinstall": "node scripts/prepare-expo-cli.mjs",
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",

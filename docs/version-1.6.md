@@ -18,6 +18,8 @@ El simulacro `npm run test:privacy-restore` usa emuladores independientes y una 
 
 Se actualizaron `protobufjs`, `proxy-addr` y `websocket-driver` en el backend, y `protobufjs`, `websocket-driver`, `cross-spawn` y `tar` en la app. También se fijaron versiones corregidas para dependencias adicionales, entre ellas `fast-uri` y `undici`. Expo se conserva en el SDK 54 y la compilación requiere Node.js 22.
 
+La instalación ajusta la extracción de plantillas de Expo CLI al formato de entrada de `tar` 8. El ajuste se ejecuta al instalar y se comprueba con la generación nativa de Android.
+
 | Auditoría del 8 de diciembre de 2026 | Total anterior | Total revisado | Críticas antes y después |
 | --- | ---: | ---: | --- |
 | Aplicación con `npm audit --omit=dev` | 60 | 43 | 4 → 0 |
