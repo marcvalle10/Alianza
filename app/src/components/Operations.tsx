@@ -82,7 +82,7 @@ export function OperationsPanel({ screen }: { screen: 'agenda' | 'notifications'
         <Text style={ui.subtitle}>{n.createdAt?.toDate().toLocaleString('es-MX')} · {n.readAt ? 'Leído' : 'Pendiente'}</Text>
         <View style={ui.row}>
           <Button title={n.type === 'quote' ? 'Abrir cotización' : 'Abrir expediente'} onPress={() => {
-            if (n.type === 'quote') router.push({pathname:'/commercial',params:{tab:'quotes',scopeType:n.scopeType,scopeId:n.scopeId}});
+            if (n.type === 'quote') router.push({pathname:'/commercial',params:{tab:'quotes',scopeType:n.scopeType,scopeId:n.scopeId,quoteId:n.quoteId}});
             else open(n.ticketId);
           }} />
           <Button title={n.readAt ? 'Volver a marcar pendiente' : 'Marcar como leído'} secondary onPress={() => void toggle(n)} />

@@ -128,13 +128,13 @@ function ScopeFields({value,onChange,tickets,projects,openOnly=false,disabled=fa
     <CatalogSelect label={value.type==='ticket'?'Seleccionar ticket':'Seleccionar proyecto'} value={value.id} options={options} onChange={id=>onChange({...value,id})} disabled={disabled}/></View>;
 }
 type QuoteDraft={quoteId?:string;expectedRevision?:number;scope:Scope;title:string;notes:string;tax:string;lines:DraftLine[]};
-function QuotesPanel({data,tickets,projects,admin,runner,initialScope}:{data:CommercialData;tickets:Ticket[];projects:Project[];admin:boolean;runner:Runner;initialScope:Scope|null}){
-  const [selected,setSelected]=useState(''),[form,setForm]=useState<QuoteDraft|null>(null),[search,setSearch]=useState(''),[scopeFilter,setScopeFilter]=useState<Scope|null>(initialScope);
+function QuotesPanel({data,tickets,projects,admin,runner,initialScope,initialQuoteId}:{data:CommercialData;tickets:Ticket[];projects:Project[];admin:boolean;runner:Runner;initialScope:Scope|null;initialQuoteId:string}){
+  const [selected,setSelected]=useState(initialQuoteId),[form,setForm]=useState<QuoteDraft|null>(null),[search,setSearch]=useState(''),[scopeFilter,setScopeFilter]=useState<Scope|null>(initialScope);
   const [confirmed,setConfirmed]=useState(false),[decisionNote,setDecisionNote]=useState(''),[cancelReason,setCancelReason]=useState(''),[cancelling,setCancelling]=useState(false);
   const [onlyPending,setOnlyPending]=useState(false);
   const serial=useRef(0);const newLine=()=>({key:'line-'+(++serial.current),productId:'',quantity:'1',price:''});
   const quote=data.quotes.find(q=>q.id===selected);
-  useEffect(()=>{if(initialScope){setScopeFilter(initialScope);setSelected('');setForm(null);}},[initialScope?.type,initialScope?.id]);
+  useEffect(()=>{setScopeFilter(initialScope);setSelected(initialQuoteId);setForm(null);},[initialScope?.type,initialScope?.id,initialQuoteId]);
   useEffect(()=>{setConfirmed(false);setDecisionNote('');setCancelReason('');setCancelling(false);},[selected,quote?.revision]);
   function start(q?:Quote){setForm(q?{quoteId:q.id,expectedRevision:q.revision,scope:{type:q.scopeType,id:q.scopeId},title:q.title,notes:q.notes,tax:String(q.taxBps/100),lines:q.lines.map(r=>({key:'line-'+(++serial.current),productId:r.productId,quantity:String(r.quantityMilli/1000),price:(r.unitPriceCents/100).toFixed(2)}))}:{scope:scopeFilter||{type:'project',id:''},title:'',notes:'',tax:'16',lines:[newLine()]});}
   function changeLine(key:string,patch:Partial<DraftLine>){setForm(f=>f?{...f,lines:f.lines.map(r=>r.key===key?{...r,...patch}:r)}:null);}
@@ -190,7 +190,7 @@ function BudgetPanel({data,tickets,projects,runner,initialScope}:{data:Commercia
 }
 export function CommercialPanel(){
   const {membership,companyNames}=useSession();
-  const params=useLocalSearchParams<{tab?:Tab;ticketId?:string;scopeType?:ScopeType;scopeId?:string}>();
+  const params=useLocalSearchParams<{tab?:Tab;ticketId?:string;scopeType?:ScopeType;scopeId?:string;quoteId?:string}>();
   const admin=membership?.role==='admin',tech=membership?.role==='technician';
   const allowed:Tab[]=admin?['products','inventory','quotes','materials','budget']:tech?['inventory','materials']:['quotes'];
   const [tab,setTab]=useState<Tab>(allowed.includes(params.tab as Tab)?params.tab as Tab:admin?'products':tech?'materials':'quotes');
@@ -199,10 +199,10 @@ export function CommercialPanel(){
   const runner=useRunner(),width=useWindowDimensions().width;
   const initialScope:Scope|null=params.scopeId&&['ticket','project'].includes(params.scopeType||'')?{type:params.scopeType as ScopeType,id:params.scopeId}:null;
   return <View style={{gap:14}}>
-    <View style={[ui.card,{backgroundColor:'#17394f',borderColor:'#17394f'}]}><Text style={{color:'#a8d3e6',fontSize:13,fontWeight:'600'}}>ALIANZA · GESTIÓN COMERCIAL 1.5</Text><Text style={{color:'#fff',fontSize:22,fontWeight:'700'}}>{admin?'Cotiza, controla existencias y mide costos':tech?'Materiales de tus servicios':'Revisa tus propuestas comerciales'}</Text><Text style={{color:'#dceaf1'}}>{membership?companyNames[membership.tenantId]||membership.tenantId:''} · Importes en MXN</Text></View>
+    <View style={[ui.card,{backgroundColor:'#17394f',borderColor:'#17394f'}]}><Text style={{color:'#a8d3e6',fontSize:13,fontWeight:'600'}}>ALIANZA · GESTIÓN COMERCIAL</Text><Text style={{color:'#fff',fontSize:22,fontWeight:'700'}}>{admin?'Cotiza, controla existencias y mide costos':tech?'Materiales de tus servicios':'Revisa tus propuestas comerciales'}</Text><Text style={{color:'#dceaf1'}}>{membership?companyNames[membership.tenantId]||membership.tenantId:''} · Importes en MXN</Text></View>
     <View style={ui.row}>{allowed.map(t=><View key={t} style={{flexGrow:1,flexBasis:width<650?'44%':'18%'}}><Button title={tabLabels[t]} secondary={tab!==t} disabled={runner.busy} onPress={()=>{setTab(t);runner.clear();}}/></View>)}</View>
     {(runner.error||error||catalogError||ticketError)&&<Text style={ui.error}>{runner.error||error||catalogError||ticketError}</Text>}{runner.message&&<Text style={ui.notice}>{runner.message}</Text>}
-    {tab==='products'&&admin?<ProductPanel data={data} runner={runner}/>:tab==='inventory'&&(admin||tech)?<InventoryPanel data={data} tickets={tickets} admin={admin} runner={runner}/>:tab==='materials'&&(admin||tech)?<MaterialsPanel data={data} tickets={tickets} runner={runner} initialTicket={params.ticketId||''}/>:tab==='budget'&&admin?<BudgetPanel data={data} tickets={tickets} projects={catalog.projects} runner={runner} initialScope={initialScope}/>:tab==='quotes'&&!tech?<QuotesPanel data={data} tickets={tickets} projects={catalog.projects} admin={admin} runner={runner} initialScope={initialScope}/>:<Text style={ui.notice}>Selecciona un módulo autorizado.</Text>}
+    {tab==='products'&&admin?<ProductPanel data={data} runner={runner}/>:tab==='inventory'&&(admin||tech)?<InventoryPanel data={data} tickets={tickets} admin={admin} runner={runner}/>:tab==='materials'&&(admin||tech)?<MaterialsPanel data={data} tickets={tickets} runner={runner} initialTicket={params.ticketId||''}/>:tab==='budget'&&admin?<BudgetPanel data={data} tickets={tickets} projects={catalog.projects} runner={runner} initialScope={initialScope}/>:tab==='quotes'&&!tech?<QuotesPanel data={data} tickets={tickets} projects={catalog.projects} admin={admin} runner={runner} initialScope={initialScope} initialQuoteId={typeof params.quoteId==='string'?params.quoteId:''}/>:<Text style={ui.notice}>Selecciona un módulo autorizado.</Text>}
   </View>;
 }
 export function TicketCommercialCard({ticket}:{ticket:Ticket}){

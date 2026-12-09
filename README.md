@@ -122,3 +122,7 @@ La [guía de la versión 1.5](docs/version-1.5.md) incluye la bandeja de asignac
 ## Desarrollo 1.6
 
 La [guía de la versión 1.6](docs/version-1.6.md) reúne los cambios y las condiciones de publicación. La prueba de baja y restauración se ejecuta desde la raíz con `npm run test:privacy-restore` usando Node.js 22 y Java 21.
+
+## Piloto 1.7
+
+La [guía de la versión 1.7](docs/version-1.7.md) documenta los cambios en asignación, cotizaciones, dependencias, recuperación y APK de pruebas.

@@ -6,6 +6,14 @@
       "environment": "preview",
       "android": { "buildType": "apk" }
     },
+    "piloto": {
+      "extends": "preview",
+      "env": {
+        "EXPO_PUBLIC_ALIANZA_ENV": "pilot",
+        "EXPO_PUBLIC_USE_FIREBASE_EMULATORS": "false",
+        "EXPO_PUBLIC_EXPECTED_FIREBASE_PROJECT_ID": "alianza-a1bc3"
+      }
+    },
     "laboratorio": {
       "extends": "preview",
       "env": {

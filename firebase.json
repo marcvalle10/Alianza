@@ -7,7 +7,7 @@
     "rules": "storage.rules"
   },
   "hosting": {
-    "public": "app/dist-v16",
+    "public": "app/dist-v17",
     "ignore": [
       "**/.*",
       "**/*.map",

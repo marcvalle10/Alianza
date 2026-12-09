@@ -140,6 +140,7 @@ async function manageSupply(tx, tenant, actor, action, payload) {
   const ref = supplyRef(tenant,quoteId), current = await tx.get(ref);
   if (action === 'prepareSupply') {
     if (current.exists) fail('already-exists','Ya hay una tarea de surtido.');
+    await scopeFor(tx,tenant,quote.scopeType,quote.scopeId);
     if (!createSupply(tx,tenant,quoteId,quote,actor)) fail('failed-precondition','La cotización no incluye materiales.');
     return { id:quoteId };
   }

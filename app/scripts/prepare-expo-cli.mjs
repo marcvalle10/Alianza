@@ -27,3 +27,15 @@ if (!source.includes('input: verifiedArchiveInput(),')) {
   const patched = source.replace(original, replacement).replace(end, '    }, fileList);');
   fs.writeFileSync(target, patched);
 }
+
+// query-string 7 uses CommonJS. Its updated decoder exports an ES module default.
+const queryPath = requireFromApp.resolve('query-string');
+const querySource = fs.readFileSync(queryPath,'utf8');
+const decoderImport = "require('decode-uri-component')";
+const patchedDecoderImport = decoderImport + '.default';
+if (!querySource.includes(patchedDecoderImport)) {
+  if (!querySource.includes(decoderImport)) {
+    throw new Error('Revisa el importador del decodificador para la versión instalada de query-string.');
+  }
+  fs.writeFileSync(queryPath,querySource.replace(decoderImport,patchedDecoderImport));
+}

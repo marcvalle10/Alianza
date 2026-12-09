@@ -5,7 +5,7 @@ const {createServer}=require('node:http');
 const {randomUUID}=require('node:crypto');
 const {chromium}=require('playwright');
 const {PDFDocument}=require('../app/node_modules/pdf-lib');
-const root=path.resolve('app/dist-v16'),origin='http://127.0.0.1:8095';
+const root=path.resolve('app/dist-v17'),origin='http://127.0.0.1:8095';
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.ico':'image/x-icon'};
 async function run(){
  const server=createServer(async(req,res)=>{
@@ -35,14 +35,18 @@ async function run(){
   await product(material,'Refacción de prueba '+suffix,'200');await product(service,'Instalación de prueba '+suffix,'400',true);
   await btn(admin,'Inventario').click();await choose(admin,'Material',materialOption);await main(admin).getByLabel('Cantidad de entrada').fill('10');await main(admin).getByLabel('Costo unitario de compra (MXN, sin IVA)').fill('100');await btn(admin,'Registrar entrada').click();await msg(admin,'Entrada registrada y existencias actualizadas.');
   await main(admin).getByText('10 pieza',{exact:true}).waitFor();console.log('Productos y entrada de almacén por interfaz OK.');
+  const quoteTitle='Propuesta comercial de prueba '+suffix;
   await btn(admin,'Cotizaciones').click();await btn(admin,'Nueva cotización').click();await choose(admin,'Seleccionar proyecto',/^Modernización de red · demostración/);
-  await main(admin).getByLabel('Título de cotización').fill('Propuesta comercial de prueba');
+  await main(admin).getByLabel('Título de cotización').fill(quoteTitle);
   await choose(admin,'Producto de partida 1',materialLabel+' '+suffix);await main(admin).getByLabel('Cantidad partida 1').fill('2');
   await btn(admin,'Agregar partida').click();await choose(admin,'Producto de partida 2',serviceLabel+' '+suffix);await main(admin).getByLabel('Condiciones de cotización').fill('Material e instalación. Datos ficticios para validación.');
   await main(admin).getByText('$928.00',{exact:true}).waitFor();
   await btn(admin,'Guardar borrador').click();await msg(admin,'Borrador guardado con totales verificados.');await btn(admin,'Enviar al cliente').click();await msg(admin,'Cotización enviada. Ya no se puede modificar.');
-  const client=await login('client',{width:390,height:844});await btn(client,'Mis cotizaciones').click();
-  await btn(client,'Ver cotización · Propuesta comercial de prueba').click();await main(client).getByText('$928.00',{exact:true}).waitFor();
+  const client=await login('client',{width:390,height:844});
+  const action=main(client).getByText(quoteTitle,{exact:true}).locator('..').getByRole('button',{name:'Ver cotización pendiente',exact:true});
+  await action.click();await client.waitForURL(/\/commercial\?.*quoteId=/);
+  await main(client).getByText(quoteTitle,{exact:true}).waitFor();
+  await main(client).getByText('$928.00',{exact:true}).waitFor();
   const confirm=main(client).getByLabel('Confirmo que revisé la cotización');
   await confirm.click();await btn(client,'Aprobar cotización').click();await msg(client,'Cotización aprobada.');
   await main(admin).getByText('Aprobada',{exact:true}).waitFor();
@@ -51,7 +55,7 @@ async function run(){
   const pdf=await PDFDocument.load(await fs.readFile('tmp/v14-cotizacion-prueba.pdf'));assert.ok(pdf.getPageCount()>=1);
   console.log('Cotización calculada, enviada, aprobada por cliente y PDF descargado.');
   await btn(admin,'Inventario').click();
-  await btn(admin,'Reservar material · Propuesta comercial de prueba').click();
+  await btn(admin,'Reservar material · '+quoteTitle).click();
   await msg(admin,'Material reservado.');
   await main(admin).getByText('Disponible 8 · Reservado 2 pieza',{exact:true}).waitFor();
   const tech=await login('technician');await tech.locator('.sidebar').getByRole('button',{name:'Materiales e inventario',exact:true}).click();

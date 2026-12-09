@@ -62,7 +62,7 @@ export function WorkQueue({ tickets }: { tickets: Ticket[] }) {
     {quotes.map(q => <View key={q.id} style={{ gap: 6 }}>
       <Text style={ui.label}>Revisar y autorizar cotización</Text><Text>{q.title}</Text>
       <Button title="Ver cotización pendiente" secondary onPress={() => router.push({
-        pathname: '/commercial', params: { tab: 'quotes', scopeType: q.scopeType, scopeId: q.scopeId },
+        pathname: '/commercial', params: { tab: 'quotes', scopeType: q.scopeType, scopeId: q.scopeId, quoteId: q.id },
       })} />
     </View>)}
     {(expanded ? next : next.slice(0, 6)).map(({ ticket, label }) => label
@@ -89,10 +89,19 @@ export function ClientReconciliation() {
     return watchCompanyUsers(membership.tenantId, users => setClients(users.filter(u => u.role === 'client' && u.active)), e => setError(friendlyError(e)));
   }, [membership?.tenantId, membership?.role]);
   if (membership?.role !== 'admin') return null;
-  const rows = items.filter(missingClient).filter(t => `${t.id} ${t.request.company} ${t.request.equipment}`.toLowerCase().includes(search.trim().toLowerCase()));
-  const options = clients.map(c => ({ value: c.uid, label: c.name }));
+  const rows = items.filter(missingClient).filter(t => `${t.id} ${t.request.company} ${t.request.equipment} ${t.request.contact} ${t.request.email}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const nameCounts = new Map<string, number>();
+  for (const client of clients) {
+    const name = client.name.trim().toLowerCase();
+    nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
+  }
+  const options = clients.map(c => ({
+    value: c.uid,
+    label: (nameCounts.get(c.name.trim().toLowerCase()) ?? 0) > 1 ? `${c.name} · ${c.uid}` : c.name,
+  }));
+  const recipient = clients.find(c => c.uid === clientUid);
   async function save() {
-    if (!membership || !selected || !confirm || !clients.some(c => c.uid === clientUid) || busy) return;
+    if (!membership || !selected || !confirm || !recipient || busy) return;
     setBusy(true);
     setError('');
     try {
@@ -108,7 +117,7 @@ export function ClientReconciliation() {
   }
   return <View style={{ gap: 12 }}>
     <Text style={ui.subtitle}>Vincula expedientes abiertos con una cuenta cliente activa de esta empresa.</Text>
-    <Input label="Buscar por folio, empresa o equipo" value={search} onChange={setSearch} disabled={busy} />
+    <Input label="Buscar por folio, empresa, equipo o contacto" value={search} onChange={setSearch} disabled={busy} />
     {(ticketError || error) && <Text style={ui.error}>{ticketError || error}</Text>}
     {message && <Text style={ui.notice}>{message}</Text>}
     {loading && <Text>Cargando expedientes…</Text>}
@@ -119,9 +128,13 @@ export function ClientReconciliation() {
       <Text style={ui.subtitle}>{t.request.contact} · {t.request.email}</Text>
       {selected?.id === t.id ? <>
         <CatalogSelect label="Cliente responsable" value={clientUid} options={options} disabled={busy} onChange={uid => { setClientUid(uid); setConfirm(false); }} />
-        {confirm && <Text style={ui.notice}>La cuenta seleccionada podrá consultar este expediente y sus archivos. Confirma que corresponde al cliente.</Text>}
+        {confirm && recipient && <View style={ui.card}>
+          <Text style={ui.label}>{recipient.name}</Text>
+          <Text style={ui.subtitle}>UID {recipient.uid} · Expediente {t.id}</Text>
+          <Text>Esta cuenta podrá consultar el expediente y sus archivos.</Text>
+        </View>}
         <View style={ui.row}>
-          <Button title={confirm ? 'Confirmar asignación' : 'Revisar asignación'} disabled={!clientUid || busy} onPress={() => confirm ? void save() : setConfirm(true)} />
+          <Button title={confirm ? 'Confirmar asignación' : 'Revisar asignación'} disabled={!recipient || busy} onPress={() => confirm ? void save() : setConfirm(true)} />
           <Button title="Cancelar" secondary disabled={busy} onPress={() => setSelected(undefined)} />
         </View>
       </> : <View style={ui.row}>
